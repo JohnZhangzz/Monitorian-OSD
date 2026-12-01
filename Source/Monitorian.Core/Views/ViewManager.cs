@@ -26,14 +26,15 @@ public static class ViewManager
 	public static bool InvertsTouchpadVerticalSwipe { get; private set; }
 	public static bool InvertsTouchpadHorizontalSwipe { get; private set; }
 
-	public static IReadOnlyCollection<string> Options => (new[] { IconWheelOption })
+	public static IReadOnlyCollection<string> Options => (new[] { IconWheelOption, NoIconWheelOption })
 		.Concat(WindowPainter.Options)
 		.ToArray();
 
 	private const string IconWheelOption = "/iconwheel";
+	private const string NoIconWheelOption = "/noiconwheel";
 
 	public static bool IsIconWheelEnabled()
 	{
-		return AppKeeper.StandardArguments.Select(x => x.ToLower()).Contains(IconWheelOption);
+		return !AppKeeper.StandardArguments.Select(x => x.ToLower()).Contains(NoIconWheelOption);
 	}
 }

@@ -1,7 +1,10 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Text;
 using System.Windows;
 using System.Windows.Forms;
+using System.Windows.Threading;
 
 using ScreenFrame.Helper;
 using ScreenFrame.Watcher;
@@ -277,7 +280,60 @@ public class NotifyIconContainer : IDisposable
 
 	#region Hover
 
+	private const int WH_MOUSE_LL = 14;
+	private const int WM_MOUSEWHEEL = 0x020A;
+	private const uint GA_ROOT = 2;
+
+	private delegate IntPtr LowLevelMouseProc(int nCode, IntPtr wParam, IntPtr lParam);
+
+	[StructLayout(LayoutKind.Sequential)]
+	private struct MSLLHOOKSTRUCT
+	{
+		public POINT pt;
+		public uint mouseData;
+		public uint flags;
+		public uint time;
+		public IntPtr dwExtraInfo;
+	}
+
+	[StructLayout(LayoutKind.Sequential)]
+	private struct POINT
+	{
+		public int x;
+		public int y;
+	}
+
+	[DllImport("User32.dll", SetLastError = true)]
+	private static extern IntPtr SetWindowsHookEx(int idHook, LowLevelMouseProc lpfn, IntPtr hMod, uint dwThreadId);
+
+	[DllImport("User32.dll", SetLastError = true)]
+	[return: MarshalAs(UnmanagedType.Bool)]
+	private static extern bool UnhookWindowsHookEx(IntPtr hhk);
+
+	[DllImport("User32.dll")]
+	private static extern IntPtr CallNextHookEx(IntPtr hhk, int nCode, IntPtr wParam, IntPtr lParam);
+
+	[DllImport("User32.dll")]
+	[return: MarshalAs(UnmanagedType.Bool)]
+	private static extern bool GetCursorPos(out POINT lpPoint);
+
+	[DllImport("User32.dll")]
+	private static extern IntPtr WindowFromPoint(POINT point);
+
+	[DllImport("User32.dll")]
+	private static extern IntPtr GetAncestor(IntPtr hwnd, uint gaFlags);
+
+	[DllImport("User32.dll", CharSet = CharSet.Unicode)]
+	private static extern int GetClassName(IntPtr hWnd, StringBuilder lpClassName, int nMaxCount);
+
+	[DllImport("Kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+	private static extern IntPtr GetModuleHandle(string lpModuleName);
+
 	private readonly object _lock = new();
+	private IntPtr _mouseHookHandle = IntPtr.Zero;
+	private LowLevelMouseProc _mouseHookProc;
+	private Dispatcher _hookDispatcher;
+	private DispatcherTimer _hookReleaseTimer;
 
 	/// <summary>
 	/// Occurs when mouse wheel is rotated while mouse pointer is over NotifyIcon.
@@ -288,7 +344,7 @@ public class NotifyIconContainer : IDisposable
 		{
 			lock (_lock)
 			{
-				RegisterMouseMove();
+				RegisterMouseWheelHook();
 				_mouseWheel += value;
 			}
 		}
@@ -297,145 +353,128 @@ public class NotifyIconContainer : IDisposable
 			lock (_lock)
 			{
 				_mouseWheel -= value;
-				UnregisterMouseMove();
+				UnregisterMouseWheelHook();
 			}
 		}
 	}
 	private event EventHandler<int> _mouseWheel;
 
-	private void RegisterMouseMove()
+	private void RegisterMouseWheelHook()
 	{
 		if (_mouseWheel is null)
 		{
-			NotifyIcon.MouseMove += OnMouseMove;
+			_hookDispatcher = System.Windows.Application.Current?.Dispatcher ?? Dispatcher.CurrentDispatcher;
+			NotifyIcon.MouseMove += OnNotifyIconMouseMove;
 		}
 	}
 
-	private void UnregisterMouseMove()
+	private void UnregisterMouseWheelHook()
 	{
 		if (_mouseWheel is null)
 		{
-			NotifyIcon.MouseMove -= OnMouseMove;
+			NotifyIcon.MouseMove -= OnNotifyIconMouseMove;
+			RemoveMouseWheelHook();
 		}
 	}
 
-	private void OnMouseMove(object sender, MouseEventArgs e)
+	private void EnsureMouseWheelHookInstalled()
 	{
-		ShowOverlayWindow();
+		if (_mouseHookHandle == IntPtr.Zero)
+		{
+			_mouseHookProc = MouseHookCallback;
+			_mouseHookHandle = SetWindowsHookEx(WH_MOUSE_LL, _mouseHookProc, GetModuleHandle(null), 0);
+		}
+
+		if (_hookReleaseTimer is null)
+		{
+			_hookReleaseTimer = new DispatcherTimer
+			{
+				Interval = TimeSpan.FromMilliseconds(800)
+			};
+			_hookReleaseTimer.Tick += OnHookReleaseTimerTick;
+		}
+		if (!_hookReleaseTimer.IsEnabled)
+		{
+			_hookReleaseTimer.Start();
+		}
 	}
 
-	private Window _window;
-	private ForegroundWindowWatcher _watcher;
-
-	private void ShowOverlayWindow()
+	private void OnHookReleaseTimerTick(object sender, EventArgs e)
 	{
-		if (_window?.Visibility is Visibility.Visible)
+		// Keep hook active only while cursor remains over the Monitorian tray icon.
+		if (GetCursorPos(out POINT pt)
+			&& IsPointOverTaskbarOrOverflow(pt)
+			&& NotifyIconHelper.TryGetNotifyIconRect(NotifyIcon, out Rect iconRect)
+			&& iconRect.Width > 0 && iconRect.Height > 0
+			&& pt.x >= iconRect.Left - 4 && pt.x <= iconRect.Right + 4
+			&& pt.y >= iconRect.Top - 4 && pt.y <= iconRect.Bottom + 4)
+		{
 			return;
-
-		if (_window is null)
-		{
-			// Create a semi-transparent topmost Window.
-			_window = new Window
-			{
-				WindowStyle = WindowStyle.None,
-				AllowsTransparency = true,
-				Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromArgb(a: 1, 0, 0, 0)),
-				Topmost = true,
-				ShowActivated = false,
-				ShowInTaskbar = false,
-				Width = 1,
-				Height = 1,
-			};
-
-			_window.MouseUp += OnWindowMouseUp;
-			_window.MouseDoubleClick += OnWindowMouseDoubleClick;
-			_window.MouseWheel += OnWindowMouseWheel;
-			_window.MouseLeave += OnWindowMouseLeave;
-			_window.Closed += OnWindowClosed;
 		}
 
-		if (NotifyIconHelper.TryGetNotifyIconRect(NotifyIcon, out Rect iconRect))
-		{
-			_window.ToolTip = Text;
+		RemoveMouseWheelHook();
+	}
 
-			if (WindowHelper.TryGetTaskbar(out _, out TaskbarAlignment taskbarAlignment))
+	private void RemoveMouseWheelHook()
+	{
+		_hookReleaseTimer?.Stop();
+
+		if (_mouseHookHandle != IntPtr.Zero)
+		{
+			UnhookWindowsHookEx(_mouseHookHandle);
+			_mouseHookHandle = IntPtr.Zero;
+			_mouseHookProc = null;
+		}
+	}
+
+	private void OnNotifyIconMouseMove(object sender, MouseEventArgs e)
+	{
+		EnsureMouseWheelHookInstalled();
+	}
+
+	private IntPtr MouseHookCallback(int nCode, IntPtr wParam, IntPtr lParam)
+	{
+		// Fast path: immediately pass through all non-wheel events (mouse moves, clicks, drags) with zero allocations.
+		if (nCode < 0 || wParam != (IntPtr)WM_MOUSEWHEEL)
+			return CallNextHookEx(_mouseHookHandle, nCode, wParam, lParam);
+
+		var info = Marshal.PtrToStructure<MSLLHOOKSTRUCT>(lParam);
+		if (IsPointOverTaskbarOrOverflow(info.pt)
+			&& NotifyIconHelper.TryGetNotifyIconRect(NotifyIcon, out Rect iconRect)
+			&& iconRect.Width > 0 && iconRect.Height > 0
+			&& info.pt.x >= iconRect.Left && info.pt.x <= iconRect.Right
+			&& info.pt.y >= iconRect.Top && info.pt.y <= iconRect.Bottom)
+		{
+			int delta = (short)((info.mouseData >> 16) & 0xFFFF);
+			if (delta != 0)
 			{
-				var placement = taskbarAlignment switch
-				{
-					TaskbarAlignment.Top => System.Windows.Controls.Primitives.PlacementMode.Bottom,
-					_ => System.Windows.Controls.Primitives.PlacementMode.Top
-				};
-				System.Windows.Controls.ToolTipService.SetPlacement(_window, placement);
+				_hookDispatcher?.BeginInvoke(() => _mouseWheel?.Invoke(this, delta));
+				return (IntPtr)1;
 			}
-
-			_window.Visibility = Visibility.Visible;
-			_window.Show();
-			WindowHelper.SetWindowPosition(_window, iconRect, false);
-
-			_watcher ??= new ForegroundWindowWatcher(() =>
-			{
-				if (_window is null)
-					return;
-
-				_window.Visibility = Visibility.Collapsed;
-				_watcher.RemoveHook();
-			});
-			_watcher.AddHook();
 		}
 
-		void OnWindowMouseUp(object sender, System.Windows.Input.MouseButtonEventArgs e)
-		{
-			if (_window is null)
-				return;
+		return CallNextHookEx(_mouseHookHandle, nCode, wParam, lParam);
+	}
 
-			var button = e.ChangedButton switch
-			{
-				System.Windows.Input.MouseButton.Left => MouseButtons.Left,
-				System.Windows.Input.MouseButton.Middle => MouseButtons.Middle,
-				System.Windows.Input.MouseButton.Right => MouseButtons.Right,
-				_ => default
-			};
-			OnMouseClick(sender, new MouseEventArgs(button, e.ClickCount, 0, 0, 0));
-		}
+	private static bool IsPointOverTaskbarOrOverflow(POINT pt)
+	{
+		var hwnd = WindowFromPoint(pt);
+		if (hwnd == IntPtr.Zero)
+			return false;
 
-		void OnWindowMouseDoubleClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
-		{
-			if (_window is null)
-				return;
+		var root = GetAncestor(hwnd, GA_ROOT);
+		if (root == IntPtr.Zero)
+			root = hwnd;
 
-			OnMouseDoubleClick(sender, new MouseEventArgs(MouseButtons.Left, e.ClickCount, 0, 0, 0));
-		}
+		var sb = new StringBuilder(64);
+		if (GetClassName(root, sb, sb.Capacity) <= 0)
+			return false;
 
-		void OnWindowMouseWheel(object sender, System.Windows.Input.MouseWheelEventArgs e)
-		{
-			if (_window is null)
-				return;
-
-			_mouseWheel?.Invoke(sender, e.Delta);
-		}
-
-		void OnWindowMouseLeave(object sender, System.Windows.Input.MouseEventArgs e)
-		{
-			if (_window is null)
-				return;
-
-			_window.Visibility = Visibility.Collapsed;
-
-			// Changing WindowState of a Window which is Topmost will deactivate the app.
-			//_window.WindowState = WindowState.Minimized;
-		}
-
-		void OnWindowClosed(object sender, EventArgs e)
-		{
-			_window = null;
-
-			var window = (Window)sender;
-			window.MouseUp -= OnWindowMouseUp;
-			window.MouseDoubleClick -= OnWindowMouseDoubleClick;
-			window.MouseWheel -= OnWindowMouseWheel;
-			window.MouseLeave -= OnWindowMouseLeave;
-			window.Closed -= OnWindowClosed;
-		}
+		string cls = sb.ToString();
+		return cls is "Shell_TrayWnd"
+			or "Shell_SecondaryTrayWnd"
+			or "NotifyIconOverflowWindow"
+			or "TopLevelWindowForOverflowXamlIsland";
 	}
 
 	#endregion
@@ -463,10 +502,9 @@ public class NotifyIconContainer : IDisposable
 
 		if (disposing)
 		{
+			RemoveMouseWheelHook();
 			_listener?.Close();
 			NotifyIcon.Dispose();
-			_window?.Close();
-			_watcher?.RemoveHook();
 		}
 
 		_isDisposed = true;

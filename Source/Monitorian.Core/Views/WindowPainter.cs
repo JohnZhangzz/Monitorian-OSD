@@ -146,6 +146,8 @@ public class WindowPainter : ScreenFrame.Painter.WindowPainter
 		}
 	}
 
+	public ColorTheme CurrentTheme => Theme;
+
 	public string GetIconPath()
 	{
 		return Theme switch

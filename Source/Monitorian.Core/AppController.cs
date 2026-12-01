@@ -34,6 +34,7 @@ public abstract class AppController
 
 	public WindowPainter WindowPainter { get; }
 	public NotifyIconContainer NotifyIconContainer { get; }
+	private BrightnessOsdWindow _brightnessOsdWindow;
 
 	private readonly SessionWatcher _sessionWatcher;
 	private readonly PowerWatcher _powerWatcher;
@@ -140,6 +141,9 @@ public abstract class AppController
 
 	public virtual void End()
 	{
+		_brightnessOsdWindow?.Close();
+		_brightnessOsdWindow = null;
+
 		MonitorsDispose();
 
 		NotifyIconContainer.Dispose();
@@ -184,6 +188,8 @@ public abstract class AppController
 
 	protected virtual void ShowMainWindow(bool useCursorLocation = false)
 	{
+		_brightnessOsdWindow?.HideImmediate();
+
 		var window = (MainWindow)_current.MainWindow;
 		if (window is { CanBeShown: false } or { Visibility: Visibility.Visible, IsForeground: true })
 			return;
@@ -519,7 +525,8 @@ public abstract class AppController
 
 		EnsureUnisonWorkable(monitor);
 
-		if (delta > 0)
+		bool increase = ViewManager.InvertsMouseVerticalWheel ? (delta < 0) : (delta > 0);
+		if (increase)
 		{
 			monitor.IncrementBrightness(ViewManager.WheelFactor, false);
 		}
@@ -527,6 +534,22 @@ public abstract class AppController
 		{
 			monitor.DecrementBrightness(ViewManager.WheelFactor, false);
 		}
+
+		ShowBrightnessOsd(monitor, monitors.Length > 1);
+	}
+
+	private void ShowBrightnessOsd(MonitorViewModel monitor, bool showMonitorName)
+	{
+		if (_current.MainWindow is { Visibility: Visibility.Visible })
+			return;
+
+		_brightnessOsdWindow ??= new BrightnessOsdWindow();
+		_brightnessOsdWindow.ShowBrightness(
+			monitor.Name,
+			monitor.Brightness,
+			showMonitorName,
+			NotifyIconContainer.GetIconRect(),
+			WindowPainter.CurrentTheme);
 	}
 
 	protected internal MonitorViewModel SelectedMonitor
