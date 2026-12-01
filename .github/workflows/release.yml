@@ -1,0 +1,95 @@
+name: Build and Release Monitorian-OSD
+
+on:
+  push:
+    branches:
+      - master
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag name (e.g. v4.16.15-osd.1). Leave empty to only build artifact.'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Build Monitorian (Release)
+        run: dotnet build Source/Monitorian/Monitorian.csproj -c Release
+
+      - name: Package portable ZIP
+        shell: pwsh
+        run: |
+          $tag = ""
+          if ($env:GITHUB_REF_TYPE -eq "tag") {
+            $tag = $env:GITHUB_REF_NAME
+          } elseif ("${{ inputs.tag }}" -ne "") {
+            $tag = "${{ inputs.tag }}"
+          } else {
+            $tag = "ci-" + $env:GITHUB_SHA.Substring(0, 7)
+          }
+
+          $buildDir = "Source/Monitorian/bin/Release/net48"
+          $stageDir = "dist/Monitorian-OSD"
+          New-Item -ItemType Directory -Path $stageDir -Force | Out-Null
+          Copy-Item -Path "$buildDir/*" -Destination $stageDir -Recurse -Force
+          Get-ChildItem -Path $stageDir -Recurse -Filter "*.pdb" | Remove-Item -Force -ErrorAction SilentlyContinue
+          Copy-Item -Path "LICENSE.txt" -Destination "$stageDir/LICENSE.txt" -Force
+
+          $zipName = "Monitorian-OSD-$tag-win-portable.zip"
+          Compress-Archive -Path "$stageDir/*" -DestinationPath "dist/$zipName" -Force
+
+          "RELEASE_TAG=$tag" | Out-File -FilePath $env:GITHUB_ENV -Append
+          "ZIP_NAME=$zipName" | Out-File -FilePath $env:GITHUB_ENV -Append
+          Get-Item "dist/$zipName" | Select-Object Name, Length
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Monitorian-OSD-${{ env.RELEASE_TAG }}
+          path: dist/${{ env.ZIP_NAME }}
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.tag != ''
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $notes = @"
+          ## Monitorian-OSD ($env:RELEASE_TAG)
+
+          Custom portable build based on [emoacht/Monitorian](https://github.com/emoacht/Monitorian) (MIT License).
+
+          ### Highlights
+          - **Tray-icon hover mouse-wheel brightness control (enabled by default)**: Scroll directly over the system tray icon without clicking to open the panel (use `/noiconwheel` to disable).
+          - **Zero-drag-interference & zero idle hook overhead**: Uses an on-demand `WH_MOUSE_LL` wheel-only hook that only activates while hovering over the Monitorian tray icon and automatically unhooks 800ms after the cursor leaves — 100% native icon dragging and zero impact on high-polling-rate (4K/8K) gaming mice.
+          - **Windows 11-style floating Brightness OSD**: Non-activating, click-through, DPI-aware floating card right above the tray icon showing real-time brightness bar & value, automatically following system Dark/Light theme and accent color, and fading out 1.5s after scrolling stops.
+
+          ### Usage
+          1. Download and extract ``$env:ZIP_NAME``.
+          2. Run ``Monitorian.exe`` (requires .NET Framework 4.8, built into Windows 10/11).
+          3. Right-click the tray icon to enable **Start on sign in**.
+          "@
+
+          if (gh release view "$env:RELEASE_TAG" 2>$null) {
+            gh release upload "$env:RELEASE_TAG" "dist/$env:ZIP_NAME" --clobber
+          } else {
+            gh release create "$env:RELEASE_TAG" "dist/$env:ZIP_NAME" `
+              --title "Monitorian-OSD $env:RELEASE_TAG" `
+              --notes $notes
+          }

@@ -1,4 +1,16 @@
-﻿# Monitorian
+﻿# Monitorian (Tray-Wheel OSD Fork)
+
+> **Fork Notice**: This repository is a custom fork of [emoacht/Monitorian](https://github.com/emoacht/Monitorian) under the original [MIT License](LICENSE.txt).
+>
+> **What's added in this fork / 本分支新增特性：**
+> - **Tray-icon hover mouse-wheel control enabled by default / 默认开启托盘悬停滚轮调亮度**: Hover over the system tray icon and scroll to adjust monitor brightness immediately (pass `/noiconwheel` to opt out).
+> - **Full native tray icon dragging + zero idle hook overhead / 完美支持图标拖动且空闲零钩子开销**: Replaces the blocking transparent overlay window with an on-demand wheel-only `WH_MOUSE_LL` hook that attaches on tray hover and automatically unhooks 800 ms after the cursor leaves (zero overhead during gaming / with 4K–8K polling-rate mice).
+> - **Windows 11-style floating Brightness OSD / Win11 风格无焦点亮度小浮窗**: Click-through, non-activating, DPI-aware brightness bar & percentage popup above the tray icon that follows system Dark/Light theme and accent color, fading out 1.5 s after scrolling stops.
+> - **Automated portable Releases / 自动编译发布便携版**: Download ready-to-run portable `.zip` builds from the [Releases](../../releases) page, or build locally with `dotnet build Source/Monitorian/Monitorian.csproj -c Release` (.NET 8 SDK, no Visual Studio required).
+
+---
+
+# Monitorian
 
 Monitorian is a Windows desktop tool to adjust the brightness of multiple monitors with ease.
 
