@@ -22,9 +22,9 @@
 
 	<SolidColorBrush x:Key="Icon.Foreground.Normal" Color="{DynamicResource Icon.Foreground.NormalColor}"/>
 
-	<SolidColorBrush x:Key="Menu.Separator" Color="{DynamicResource App.LineColor}"/>
+	<SolidColorBrush x:Key="Menu.Separator" Color="#1A000000"/>
 
-	<SolidColorBrush x:Key="Menu.Item.Background.MouseOver" Color="#FFFFFFFF"/>
+	<SolidColorBrush x:Key="Menu.Item.Background.MouseOver" Color="#10000000"/>
 
 	<SolidColorBrush x:Key="ScrollBar.Thumb.Normal" Color="#33434343"/>
 	<SolidColorBrush x:Key="ScrollBar.Thumb.MouseOver" Color="#331C1C1C"/>

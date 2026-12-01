@@ -8,6 +8,9 @@
 		xmlns:controls="clr-namespace:Monitorian.Core.Views.Controls"
 		xmlns:properties="clr-namespace:Monitorian.Core.Properties"
 		Width="340" Height="200"
+		FontFamily="Segoe UI Variable Text, Microsoft YaHei UI, Segoe UI"
+		TextOptions.TextFormattingMode="Display"
+		TextOptions.TextRenderingMode="ClearType"
 		ResizeMode="NoResize" SizeToContent="WidthAndHeight"
 		ShowInTaskbar="False"
 		AllowsTransparency="True" WindowStyle="None"
@@ -20,15 +23,20 @@
 
 		<Style x:Key="ToolTipStyle" TargetType="{x:Type ToolTip}">
 			<Setter Property="OverridesDefaultStyle" Value="True"/>
-			<Setter Property="Padding" Value="5,3"/>
+			<Setter Property="Padding" Value="8,4"/>
 			<Setter Property="Background" Value="{DynamicResource App.Background.Plain}"/>
 			<Setter Property="Foreground" Value="{StaticResource App.Foreground}"/>
-			<Setter Property="FontSize" Value="13"/>
+			<Setter Property="FontFamily" Value="Segoe UI Variable Text, Microsoft YaHei UI, Segoe UI"/>
+			<Setter Property="FontSize" Value="12"/>
+			<Setter Property="TextOptions.TextFormattingMode" Value="Display"/>
+			<Setter Property="TextOptions.TextRenderingMode" Value="ClearType"/>
 			<Setter Property="Template">
 				<Setter.Value>
 					<ControlTemplate TargetType="{x:Type ToolTip}">
 						<Border Width="{TemplateBinding Width}" Height="{TemplateBinding Height}"
-								BorderThickness="0"
+								CornerRadius="4"
+								BorderThickness="1"
+								BorderBrush="{DynamicResource App.Border.Outline}"
 								Background="{TemplateBinding Background}">
 							<ContentPresenter Margin="{TemplateBinding Padding}"/>
 						</Border>
@@ -589,7 +597,10 @@
 			<Setter Property="Padding" Value="0"/>
 			<Setter Property="HorizontalContentAlignment" Value="Right"/>
 			<Setter Property="Foreground" Value="{StaticResource App.Foreground}"/>
-			<Setter Property="FontFamily" Value="Segoe UI"/>
+			<Setter Property="FontFamily" Value="Segoe UI Variable Display, Segoe UI"/>
+			<Setter Property="FontWeight" Value="SemiBold"/>
+			<Setter Property="TextOptions.TextFormattingMode" Value="Display"/>
+			<Setter Property="TextOptions.TextRenderingMode" Value="ClearType"/>
 		</Style>
 	</Window.Resources>
 
@@ -723,9 +734,9 @@
 							</controls:CompoundSlider>
 
 							<Label Grid.Column="2"
-								   Width="26" Margin="0,0,4,0"
+								   Width="32" Margin="0,0,4,0"
 								   Style="{StaticResource NumberLabelStyle}"
-								   FontSize="16"
+								   FontSize="15"
 								   Content="{Binding Brightness, Mode=OneWay}"
 								   Visibility="{Binding IsRangeChanging, Mode=OneWay, Converter={StaticResource BooleanToVisibilityTurnConverterKey}, ConverterParameter=True}">
 								<i:Interaction.Triggers>
@@ -762,9 +773,9 @@
 							</controls:EnhancedSlider>
 
 							<Label Grid.Column="5"
-								   Width="26" Margin="0,0,4,0"
+								   Width="32" Margin="0,0,4,0"
 								   Style="{StaticResource NumberLabelStyle}"
-								   FontSize="16"
+								   FontSize="15"
 								   Content="{Binding Contrast, Mode=OneWay}"
 								   Visibility="{Binding IsContrastChanging, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverterKey}}"/>
 						</Grid>

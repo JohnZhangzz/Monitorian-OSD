@@ -5,7 +5,10 @@
 		xmlns:behaviors="clr-namespace:Monitorian.Core.Views.Behaviors"
 		xmlns:models="clr-namespace:Monitorian.Core.Models"
 		xmlns:properties="clr-namespace:Monitorian.Core.Properties"
-		Width="200"
+		Width="228"
+		FontFamily="Segoe UI Variable Text, Microsoft YaHei UI, Segoe UI"
+		TextOptions.TextFormattingMode="Display"
+		TextOptions.TextRenderingMode="ClearType"
 		ResizeMode="NoResize" SizeToContent="WidthAndHeight"
 		ShowInTaskbar="False" Topmost="True"
 		AllowsTransparency="True" WindowStyle="None"
@@ -17,16 +20,19 @@
 		<CommandBinding Command="ApplicationCommands.Close" Executed="OnDeactivated"/>
 	</Window.CommandBindings>
 
-	<StackPanel Margin="0,4">
+	<StackPanel Margin="0,6">
 		<TextBlock x:Name="AppTitle"
-				   Margin="8,2"
+				   Margin="12,4,12,2"
 				   Style="{StaticResource PlainTextStyle}"
+				   FontSize="13.5" FontWeight="SemiBold"
 				   Text="{Binding Source={x:Static models:ProductInfo.Title}, Mode=OneTime}"/>
 
 		<StackPanel x:Name="HeadItems"
-					Margin="0,0,0,6">
-			<TextBlock Margin="8,0"
-					   Style="{StaticResource PlainTextStyle}">
+					Margin="0,0,0,4">
+			<TextBlock Margin="12,0,12,2"
+					   Style="{StaticResource PlainTextStyle}"
+					   FontSize="11.5"
+					   Foreground="{StaticResource App.Foreground.Dusk}">
 				<Run Text="{Binding Source={x:Static models:ProductInfo.Version}, Mode=OneTime}"/>
 				<Run Text="|"/>
 				<Run Foreground="{StaticResource App.Foreground.Shadow}"
@@ -57,7 +63,7 @@
 		<StackPanel x:Name="MenuItemsTop"/>
 
 		<ContentControl Style="{StaticResource MenuItemStyle}">
-			<ToggleButton Padding="8,4"
+			<ToggleButton Padding="8,5"
 						  Style="{StaticResource CheckButtonItemStyle}"
 						  Content="{x:Static properties:Resources.StartSignIn}"
 						  IsChecked="{Binding IsRegistered}"
@@ -65,7 +71,7 @@
 		</ContentControl>
 
 		<ContentControl Style="{StaticResource MenuItemStyle}">
-			<ToggleButton Padding="8,4"
+			<ToggleButton Padding="8,5"
 						  Style="{StaticResource CheckButtonItemStyle}"
 						  Content="{x:Static properties:Resources.UseLargeElements}"
 						  IsChecked="{Binding Settings.UsesLargeElements}"/>
@@ -73,35 +79,35 @@
 
 		<ContentControl Style="{StaticResource MenuItemStyle}"
 						Visibility="{Binding IsAccentColorSupported, Converter={StaticResource BooleanToVisibilityConverterKey}}">
-			<ToggleButton Padding="8,4"
+			<ToggleButton Padding="8,5"
 						  Style="{StaticResource CheckButtonItemStyle}"
 						  Content="{x:Static properties:Resources.UseAccentColor}"
 						  IsChecked="{Binding Settings.UsesAccentColor}"/>
 		</ContentControl>
 
 		<ContentControl Style="{StaticResource MenuItemStyle}">
-			<ToggleButton Padding="8,4"
+			<ToggleButton Padding="8,5"
 						  Style="{StaticResource CheckButtonItemStyle}"
 						  Content="{x:Static properties:Resources.ShowAdjusted}"
 						  IsChecked="{Binding Settings.ShowsAdjusted}"/>
 		</ContentControl>
 
 		<ContentControl Style="{StaticResource MenuItemStyle}">
-			<ToggleButton Padding="8,4"
+			<ToggleButton Padding="8,5"
 						  Style="{StaticResource CheckButtonItemStyle}"
 						  Content="{x:Static properties:Resources.SortArrangement}"
 						  IsChecked="{Binding Settings.SortsArrangement}"/>
 		</ContentControl>
 
 		<ContentControl Style="{StaticResource MenuItemStyle}">
-			<ToggleButton Padding="8,4"
+			<ToggleButton Padding="8,5"
 						  Style="{StaticResource CheckButtonItemStyle}"
 						  Content="{x:Static properties:Resources.DeferChange}"
 						  IsChecked="{Binding Settings.DefersChange}"/>
 		</ContentControl>
 
 		<ContentControl Style="{StaticResource MenuItemStyle}">
-			<ToggleButton Padding="8,4"
+			<ToggleButton Padding="8,5"
 								  Style="{StaticResource CheckButtonItemStyle}"
 								  Content="{x:Static properties:Resources.AdjustSdrContent}"
 								  IsChecked="{Binding Settings.AdjustsSdrContent}"/>
@@ -110,7 +116,7 @@
 		<StackPanel x:Name="MenuItemsMiddle"/>
 
 		<ContentControl Style="{StaticResource MenuItemStyle}">
-			<Button Padding="8,4"
+			<Button Padding="8,5"
 					Style="{StaticResource PlainButtonItemStyle}"
 					Content="{x:Static properties:Resources.InvertScrollDirection}"
 					Click="InvertScrollDirection_Click"/>
@@ -119,28 +125,28 @@
 		<Separator Style="{StaticResource MenuSeparatorStyle}"/>
 
 		<ContentControl Style="{StaticResource MenuItemStyle}">
-			<ToggleButton Padding="8,4"
+			<ToggleButton Padding="8,5"
 						  Style="{StaticResource CheckButtonItemStyle}"
 						  Content="{x:Static properties:Resources.EnableUnison}"
 						  IsChecked="{Binding Settings.EnablesUnison}"/>
 		</ContentControl>
 
 		<ContentControl Style="{StaticResource MenuItemStyle}">
-			<ToggleButton Padding="8,4"
+			<ToggleButton Padding="8,5"
 						  Style="{StaticResource CheckButtonItemStyle}"
 						  Content="{x:Static properties:Resources.EnableRange}"
 						  IsChecked="{Binding Settings.EnablesRange}"/>
 		</ContentControl>
 
 		<ContentControl Style="{StaticResource MenuItemStyle}">
-			<ToggleButton Padding="8,4"
+			<ToggleButton Padding="8,5"
 						  Style="{StaticResource CheckButtonItemStyle}"
 						  Content="{x:Static properties:Resources.EnableContrast}"
 						  IsChecked="{Binding Settings.EnablesContrast}"/>
 		</ContentControl>
 
 		<ContentControl Style="{StaticResource MenuItemStyle}">
-			<ToggleButton Padding="8,4"
+			<ToggleButton Padding="8,5"
 						  Style="{StaticResource CheckButtonItemStyle}"
 						  Content="{x:Static properties:Resources.EnableIdentity}"
 						  IsChecked="{Binding Settings.EnablesIdentity}"/>
@@ -150,7 +156,7 @@
 
 		<!-- Close -->
 		<ContentControl Style="{StaticResource MenuItemStyle}">
-			<Button Padding="8,4"
+			<Button Padding="8,5"
 					Style="{StaticResource CloseButtonItemStyle}"
 					Content="{x:Static properties:Resources.Close}">
 				<i:Interaction.Triggers>

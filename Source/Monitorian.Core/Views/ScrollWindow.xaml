@@ -2,35 +2,38 @@
 		xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
 		xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
 		xmlns:properties="clr-namespace:Monitorian.Core.Properties"
-		Width="200"
+		Width="224"
+		FontFamily="Segoe UI Variable Text, Microsoft YaHei UI, Segoe UI"
+		TextOptions.TextFormattingMode="Display"
+		TextOptions.TextRenderingMode="ClearType"
 		ResizeMode="NoResize" SizeToContent="WidthAndHeight"
 		ShowInTaskbar="False" Topmost="True"
 		AllowsTransparency="True" WindowStyle="None"
 		Background="{StaticResource App.Background.Plain}">
-	<StackPanel Margin="0,4">
+	<StackPanel Margin="0,6">
 		<ContentControl Style="{StaticResource MenuItemStyle}">
-			<ToggleButton Padding="8,4"
+			<ToggleButton Padding="8,5"
 						  Style="{StaticResource CheckButtonItemStyle}"
 						  Content="{x:Static properties:Resources.MouseVerticalWheel}"
 						  IsChecked="{Binding InvertsMouseVerticalWheel}"/>
 		</ContentControl>
 
 		<ContentControl Style="{StaticResource MenuItemStyle}">
-			<ToggleButton Padding="8,4"
+			<ToggleButton Padding="8,5"
 						  Style="{StaticResource CheckButtonItemStyle}"
 						  Content="{x:Static properties:Resources.MouseHorizontalWheel}"
 						  IsChecked="{Binding InvertsMouseHorizontalWheel}"/>
 		</ContentControl>
 
 		<ContentControl Style="{StaticResource MenuItemStyle}">
-			<ToggleButton Padding="8,4"
+			<ToggleButton Padding="8,5"
 						  Style="{StaticResource CheckButtonItemStyle}"
 						  Content="{x:Static properties:Resources.TouchpadVerticalSwipe}"
 						  IsChecked="{Binding InvertsTouchpadVerticalSwipe}"/>
 		</ContentControl>
 
 		<ContentControl Style="{StaticResource MenuItemStyle}">
-			<ToggleButton Padding="8,4"
+			<ToggleButton Padding="8,5"
 						  Style="{StaticResource CheckButtonItemStyle}"
 						  Content="{x:Static properties:Resources.TouchpadHorizontalSwipe}"
 						  IsChecked="{Binding InvertsTouchpadHorizontalSwipe}"/>

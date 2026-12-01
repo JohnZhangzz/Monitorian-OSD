@@ -29,9 +29,9 @@
 
 	<SolidColorBrush x:Key="Icon.Foreground.Normal" Color="{DynamicResource Icon.Foreground.NormalColor}"/>
 
-	<SolidColorBrush x:Key="Menu.Separator" Color="{DynamicResource App.LineColor}"/>
+	<SolidColorBrush x:Key="Menu.Separator" Color="#24FFFFFF"/>
 
-	<SolidColorBrush x:Key="Menu.Item.Background.MouseOver" Color="#FF5F5F5F"/>
+	<SolidColorBrush x:Key="Menu.Item.Background.MouseOver" Color="#1AFFFFFF"/>
 
 	<Color x:Key="Text.Foreground.NormalColor">White</Color>
 	<Color x:Key="Text.Foreground.DisabledColor">#FFC8C8C8</Color>
@@ -53,7 +53,7 @@
 
 	<!-- Menu separator -->
 	<Style x:Key="MenuSeparatorStyle" TargetType="{x:Type Separator}">
-		<Setter Property="Margin" Value="8,4"/>
+		<Setter Property="Margin" Value="12,5"/>
 		<Setter Property="Background" Value="{DynamicResource Menu.Separator}"/>
 		<Setter Property="SnapsToDevicePixels" Value="True"/>
 		<Setter Property="UseLayoutRounding" Value="True"/>
@@ -66,14 +66,16 @@
 		<Setter Property="Template">
 			<Setter.Value>
 				<ControlTemplate TargetType="{x:Type ContentControl}">
-					<Grid x:Name="body"
-						  Background="Transparent"
-						  SnapsToDevicePixels="True" UseLayoutRounding="True">
+					<Border x:Name="body"
+							Margin="4,1"
+							CornerRadius="4"
+							Background="Transparent"
+							SnapsToDevicePixels="True" UseLayoutRounding="True">
 						<ContentPresenter x:Name="presenter"
 										  Margin="{TemplateBinding Padding}"
 										  Content="{TemplateBinding Content}"
 										  ContentTemplate="{TemplateBinding ContentTemplate}"/>
-					</Grid>
+					</Border>
 					<ControlTemplate.Triggers>
 						<Trigger Property="IsMouseOver" Value="True">
 							<Setter Property="FocusManager.FocusedElement" TargetName="presenter" Value="{Binding ElementName=presenter, Path=Content}"/>
@@ -92,7 +94,10 @@
 		<Setter Property="FocusVisualStyle" Value="{x:Null}"/>
 		<Setter Property="Background" Value="Transparent"/>
 		<Setter Property="Foreground" Value="{StaticResource App.Foreground}"/>
+		<Setter Property="FontFamily" Value="Segoe UI Variable Text, Microsoft YaHei UI, Segoe UI"/>
 		<Setter Property="FontSize" Value="13"/>
+		<Setter Property="TextOptions.TextFormattingMode" Value="Display"/>
+		<Setter Property="TextOptions.TextRenderingMode" Value="ClearType"/>
 		<Setter Property="controls:FlowElement.Visibility" Value="Collapsed"/>
 		<Setter Property="Template">
 			<Setter.Value>
@@ -108,13 +113,14 @@
 						<Grid Grid.Column="0"
 							  Width="{Binding RelativeSource={RelativeSource Self}, Path=ActualHeight}">
 							<Polyline x:Name="checkMark"
-									  Margin="3"
+									  Margin="4"
 									  Points="0,5 4,9 12,0" Stretch="Uniform"
-									  Stroke="{TemplateBinding Foreground}" StrokeThickness="1"
+									  Stroke="{TemplateBinding Foreground}" StrokeThickness="1.5"
+									  StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
 									  Opacity="0"/>
 						</Grid>
 						<ContentPresenter Grid.Column="1"
-										  Margin="3" HorizontalAlignment="Left" VerticalAlignment="Center"
+										  Margin="6,2,4,2" HorizontalAlignment="Left" VerticalAlignment="Center"
 										  Focusable="False"/>
 						<Grid Grid.Column="2"
 							  Width="{Binding RelativeSource={RelativeSource Self}, Path=ActualHeight}"
@@ -138,7 +144,10 @@
 		<Setter Property="FocusVisualStyle" Value="{x:Null}"/>
 		<Setter Property="Background" Value="Transparent"/>
 		<Setter Property="Foreground" Value="{StaticResource App.Foreground}"/>
+		<Setter Property="FontFamily" Value="Segoe UI Variable Text, Microsoft YaHei UI, Segoe UI"/>
 		<Setter Property="FontSize" Value="13"/>
+		<Setter Property="TextOptions.TextFormattingMode" Value="Display"/>
+		<Setter Property="TextOptions.TextRenderingMode" Value="ClearType"/>
 		<Setter Property="controls:FlowElement.Visibility" Value="Collapsed"/>
 		<Setter Property="Template">
 			<Setter.Value>
@@ -154,7 +163,7 @@
 						<Grid Grid.Column="0"
 							  Width="{Binding RelativeSource={RelativeSource Self}, Path=ActualHeight}"/>
 						<ContentPresenter Grid.Column="1"
-										  Margin="3" HorizontalAlignment="Left" VerticalAlignment="Center"
+										  Margin="6,2,4,2" HorizontalAlignment="Left" VerticalAlignment="Center"
 										  Focusable="False"/>
 						<Grid Grid.Column="2"
 							  Width="{Binding RelativeSource={RelativeSource Self}, Path=ActualHeight}"
@@ -170,7 +179,10 @@
 		<Setter Property="FocusVisualStyle" Value="{x:Null}"/>
 		<Setter Property="Background" Value="Transparent"/>
 		<Setter Property="Foreground" Value="{StaticResource App.Foreground}"/>
-		<Setter Property="FontSize" Value="14"/>
+		<Setter Property="FontFamily" Value="Segoe UI Variable Text, Microsoft YaHei UI, Segoe UI"/>
+		<Setter Property="FontSize" Value="13"/>
+		<Setter Property="TextOptions.TextFormattingMode" Value="Display"/>
+		<Setter Property="TextOptions.TextRenderingMode" Value="ClearType"/>
 		<Setter Property="Template">
 			<Setter.Value>
 				<ControlTemplate TargetType="{x:Type ContentControl}">
@@ -183,9 +195,10 @@
 						</Grid.ColumnDefinitions>
 						<Grid Grid.Column="0"
 							  Width="{Binding RelativeSource={RelativeSource Self}, Path=ActualHeight}">
-							<Path Margin="3"
+							<Path Margin="4.5"
 								  Stretch="Uniform"
-								  Stroke="{TemplateBinding Foreground}" StrokeThickness="1">
+								  Stroke="{TemplateBinding Foreground}" StrokeThickness="1.3"
+								  StrokeStartLineCap="Round" StrokeEndLineCap="Round">
 								<Path.Data>
 									<GeometryGroup>
 										<LineGeometry StartPoint="0,0" EndPoint="1,1"/>
@@ -195,7 +208,7 @@
 							</Path>
 						</Grid>
 						<ContentPresenter Grid.Column="1"
-										  Margin="3" HorizontalAlignment="Left" VerticalAlignment="Center"
+										  Margin="6,2,4,2" HorizontalAlignment="Left" VerticalAlignment="Center"
 										  Focusable="False"/>
 					</Grid>
 				</ControlTemplate>
@@ -208,7 +221,10 @@
 		<Setter Property="FocusVisualStyle" Value="{x:Null}"/>
 		<Setter Property="Background" Value="Transparent"/>
 		<Setter Property="Foreground" Value="{StaticResource App.Foreground}"/>
+		<Setter Property="FontFamily" Value="Segoe UI Variable Text, Microsoft YaHei UI, Segoe UI"/>
 		<Setter Property="FontSize" Value="13"/>
+		<Setter Property="TextOptions.TextFormattingMode" Value="Display"/>
+		<Setter Property="TextOptions.TextRenderingMode" Value="ClearType"/>
 		<Setter Property="Template">
 			<Setter.Value>
 				<ControlTemplate TargetType="{x:Type controls:MultiToggleButton}">
@@ -229,13 +245,14 @@
 								  x:Name="checkGrid"
 								  Width="{Binding RelativeSource={RelativeSource Self}, Path=ActualHeight}">
 								<Polyline x:Name="checkMark"
-										  Margin="3"
+										  Margin="4"
 										  Points="0,5 4,9 12,0" Stretch="Uniform"
-										  Stroke="{TemplateBinding Foreground}" StrokeThickness="1"
+										  Stroke="{TemplateBinding Foreground}" StrokeThickness="1.5"
+										  StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
 										  Opacity="0"/>
 							</Grid>
 							<ContentPresenter Grid.Column="1"
-											  Margin="3" HorizontalAlignment="Left" VerticalAlignment="Center"
+											  Margin="6,2,4,2" HorizontalAlignment="Left" VerticalAlignment="Center"
 											  Focusable="False"/>
 						</Grid>
 						<!-- Upper and lower grids are divided to set the width of lower grid. -->
@@ -251,7 +268,7 @@
 								  Width="{Binding ElementName=checkGrid, Path=ActualHeight}"/>
 							<ContentPresenter Grid.Column="1"
 											  Content="{TemplateBinding SubContent}"
-											  Margin="3,2,3,6"
+											  Margin="6,2,4,6"
 											  Focusable="False"/>
 							<Grid Grid.Column="2"
 								  Width="{Binding ElementName=checkGrid, Path=ActualHeight}"/>
@@ -273,7 +290,10 @@
 	<!-- Plain TextElement -->
 	<Style x:Key="PlainTextStyle" TargetType="{x:Type FrameworkElement}">
 		<Setter Property="TextElement.Foreground" Value="{StaticResource App.Foreground}"/>
+		<Setter Property="TextElement.FontFamily" Value="Segoe UI Variable Text, Microsoft YaHei UI, Segoe UI"/>
 		<Setter Property="TextElement.FontSize" Value="12"/>
+		<Setter Property="TextOptions.TextFormattingMode" Value="Display"/>
+		<Setter Property="TextOptions.TextRenderingMode" Value="ClearType"/>
 	</Style>
 
 	<!-- Invalid TextElement -->
@@ -285,7 +305,11 @@
 	<Style x:Key="NameTextBoxStyle" TargetType="{x:Type TextBox}" BasedOn="{StaticResource {x:Type TextBox}}">
 		<Setter Property="Foreground" Value="{StaticResource App.Foreground}"/>
 		<Setter Property="CaretBrush" Value="{StaticResource App.Foreground}"/>
-		<Setter Property="FontSize" Value="14"/>
+		<Setter Property="FontFamily" Value="Segoe UI Variable Text, Microsoft YaHei UI, Segoe UI"/>
+		<Setter Property="FontWeight" Value="SemiBold"/>
+		<Setter Property="FontSize" Value="13.5"/>
+		<Setter Property="TextOptions.TextFormattingMode" Value="Display"/>
+		<Setter Property="TextOptions.TextRenderingMode" Value="ClearType"/>
 		<Setter Property="Template">
 			<Setter.Value>
 				<ControlTemplate TargetType="{x:Type TextBox}">
