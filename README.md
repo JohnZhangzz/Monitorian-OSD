@@ -1,12 +1,28 @@
-﻿# Monitorian (Tray-Wheel OSD Fork)
+﻿# Monitorian-OSD (Tray-Wheel + Win11 Brightness OSD)
 
-> **Fork Notice**: This repository is a custom fork of [emoacht/Monitorian](https://github.com/emoacht/Monitorian) under the original [MIT License](LICENSE.txt).
+> **Fork Notice**: This repository is an enhanced fork of [emoacht/Monitorian](https://github.com/emoacht/Monitorian) under the original [MIT License](LICENSE.txt).
+>
+> **Preview / 效果预览**
+>
+> <p>
+>   <img src="Images/Screenshot_osd_dark.png" alt="Win11 Brightness OSD (Dark)" width="270">&nbsp;&nbsp;
+>   <img src="Images/Screenshot_osd_light.png" alt="Win11 Brightness OSD (Light)" width="270">&nbsp;&nbsp;
+>   <img src="Images/Screenshot_osd_multi.png" alt="Win11 Brightness OSD (Multi-Monitor)" width="270">
+> </p>
 >
 > **What's added in this fork / 本分支新增特性：**
 > - **Tray-icon hover mouse-wheel control enabled by default / 默认开启托盘悬停滚轮调亮度**: Hover over the system tray icon and scroll to adjust monitor brightness immediately (pass `/noiconwheel` to opt out).
 > - **Full native tray icon dragging + zero idle hook overhead / 完美支持图标拖动且空闲零钩子开销**: Replaces the blocking transparent overlay window with an on-demand wheel-only `WH_MOUSE_LL` hook that attaches on tray hover and automatically unhooks 800 ms after the cursor leaves (zero overhead during gaming / with 4K–8K polling-rate mice).
-> - **Windows 11-style floating Brightness OSD / Win11 风格无焦点亮度小浮窗**: Click-through, non-activating, DPI-aware brightness bar & percentage popup above the tray icon that follows system Dark/Light theme and accent color, fading out 1.5 s after scrolling stops.
+> - **Windows 11-style floating Brightness OSD / Win11 风格无焦点亮度小浮窗**: Click-through (`WS_EX_TRANSPARENT`), non-activating (`WS_EX_NOACTIVATE`), DPI-aware brightness bar & percentage popup above the tray icon that follows system Dark/Light theme and accent color, fading out 1.5 s after scrolling stops.
 > - **Automated portable Releases / 自动编译发布便携版**: Download ready-to-run portable `.zip` builds from the [Releases](../../releases) page, or build locally with `dotnet build Source/Monitorian/Monitorian.csproj -c Release` (.NET 8 SDK, no Visual Studio required).
+>
+> | Feature / 特性 | Official Monitorian | Twinkle Tray | **Monitorian-OSD (This Fork)** |
+> | :--- | :---: | :---: | :---: |
+> | Tray-icon hover wheel scroll / 托盘悬停滚轮 | Hidden `/iconwheel` flag | Yes | **Enabled by default** |
+> | Native tray icon drag / 托盘图标自由拖动 | Blocked under `/iconwheel` | Yes | **Yes (100% native)** |
+> | Floating Brightness OSD / 滚动时显示亮度浮窗 | No | Popup flyout | **Win11 non-activating OSD** |
+> | Idle global mouse hook / 空闲全局鼠标钩子 | None | Always active | **None (auto-unhooks in 800 ms)** |
+> | Typical RAM footprint / 内存占用 | ~55–100 MB (WPF) | ~400–500 MB (Electron) | **~55–100 MB (WPF)** |
 
 ---
 
