@@ -59,6 +59,37 @@ public class MonitorViewModel : ViewModelBase
 		}
 	}
 
+	/// <summary>
+	/// Proactively releases the physical DDC/CI monitor handle before display off or system suspend
+	/// so Windows can cleanly unload \Driver\monitor on DisplayPort standby (avoiding Code 38 / 0xC000038E).
+	/// </summary>
+	internal void ReleaseDdcHandle()
+	{
+		var released = false;
+		AccessMonitor(_ =>
+		{
+			if (_monitor is DdcMonitorItem)
+			{
+				var old = _monitor;
+				_monitor = new UnreachableMonitorItem(
+					deviceInstanceId: old.DeviceInstanceId,
+					description: old.Description,
+					displayIndex: old.DisplayIndex,
+					monitorIndex: old.MonitorIndex,
+					connection: old.Connection,
+					isInternal: old.IsInternal);
+				old.Dispose();
+				released = true;
+			}
+		});
+
+		if (released)
+		{
+			OnPropertyChanged(nameof(IsReachable));
+			OnPropertyChanged(nameof(IsControllable));
+		}
+	}
+
 	public string DeviceInstanceId => _monitor.DeviceInstanceId;
 	public string Description => _monitor.Description;
 	public byte DisplayIndex => _monitor.DisplayIndex;

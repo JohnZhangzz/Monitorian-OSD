@@ -80,6 +80,7 @@ jobs:
           - **Zero-drag-interference & zero idle hook overhead**: Uses an on-demand `WH_MOUSE_LL` wheel-only hook that only activates while hovering over the Monitorian tray icon and automatically unhooks 800ms after the cursor leaves — 100% native icon dragging and zero impact on high-polling-rate (4K/8K) gaming mice.
           - **Windows 11-style floating Brightness OSD**: Non-activating, click-through, DPI-aware floating card right above the tray icon showing real-time brightness bar & value, automatically following system Dark/Light theme and accent color, and fading out 1.5s after scrolling stops.
           - **Fluent Sun tray icon & Win11 menu polish**: Crisp multi-DPI (16–256 px) Dark/Light Fluent Sun tray icons, `Segoe UI Variable` / `Microsoft YaHei UI` ClearType typography, rounded menu hover highlights, and refined spacing.
+          - **Sleep / DisplayPort standby resilience**: Proactively releases physical DDC/CI monitor handles on display-off and system suspend (helping prevent Windows `\Driver\monitor` Code 38 / `0xC000038E` unload failures on DisplayPort wake), and auto-rescans when clicking or scrolling on an empty monitor list.
 
           ### Usage
           1. Download and extract ``$env:ZIP_NAME``.

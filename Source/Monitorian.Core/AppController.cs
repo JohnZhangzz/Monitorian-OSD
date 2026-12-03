@@ -301,10 +301,35 @@ public abstract class AppController
 
 	protected virtual async Task ProceedScanAsync(ICountEventArgs e)
 	{
+		if (e is DisplayStateChangedCountEventArgs { Data: DisplayStates.Off }
+			or PowerModeChangedCountEventArgs { Data: Microsoft.Win32.PowerModes.Suspend })
+		{
+			ReleaseDdcHandles();
+			return;
+		}
+
 		if (e is { Count: 0 })
 			return;
 
 		await ScanAsync(TimeSpan.FromSeconds(3));
+	}
+
+	private void ReleaseDdcHandles()
+	{
+		_current.Dispatcher.BeginInvoke(() => _brightnessOsdWindow?.HideImmediate());
+
+		MonitorViewModel[] snapshot;
+		lock (_monitorsLock)
+		{
+			snapshot = Monitors.ToArray();
+		}
+
+		foreach (var m in snapshot)
+		{
+			m.ReleaseDdcHandle();
+		}
+
+		OperationRecorder.Record($"{nameof(ReleaseDdcHandles)} (Count: {snapshot.Length})");
 	}
 
 	protected internal virtual void OnMonitorAccessFailed(AccessResult result)
@@ -472,7 +497,11 @@ public abstract class AppController
 			isEntered = (Interlocked.Increment(ref _updateCount) == 1);
 			if (isEntered)
 			{
-				if (await Task.Run(() => MonitorManager.CheckMonitorsChanged()))
+				if (!Monitors.Any(x => x.IsControllable))
+				{
+					await ScanAsync();
+				}
+				else if (await Task.Run(() => MonitorManager.CheckMonitorsChanged()))
 				{
 					OnMonitorsChangeFound();
 				}
@@ -515,13 +544,23 @@ public abstract class AppController
 		monitor?.UpdateBrightness((int)sdrWhiteLevel);
 	}
 
+	private DateTimeOffset _lastEmptyRescanTime = DateTimeOffset.MinValue;
+
 	private void ReflectMouseWheel(int delta)
 	{
 		var monitors = Monitors.Where(x => x.IsTarget && x.IsControllable).ToArray();
 		var monitor = monitors.FirstOrDefault(x => ReferenceEquals(x, SelectedMonitor))
 			?? monitors.FirstOrDefault(); // Fallback
 		if (monitor is null)
+		{
+			var now = DateTimeOffset.UtcNow;
+			if (now - _lastEmptyRescanTime >= TimeSpan.FromSeconds(5))
+			{
+				_lastEmptyRescanTime = now;
+				_ = ScanAsync();
+			}
 			return;
+		}
 
 		EnsureUnisonWorkable(monitor);
 
