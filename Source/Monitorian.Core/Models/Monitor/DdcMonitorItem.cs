@@ -11,7 +11,12 @@ namespace Monitorian.Core.Models.Monitor;
 /// </summary>
 internal class DdcMonitorItem : MonitorItem
 {
-	private readonly SafePhysicalMonitorHandle _handle;
+	private static readonly TimeSpan IdleReleaseDelay = TimeSpan.FromSeconds(8);
+
+	private readonly object _handleLock = new();
+	private readonly Timer _idleTimer;
+	private readonly string _physicalDescription;
+	private SafePhysicalMonitorHandle _handle;
 	private readonly MonitorCapability _capability;
 
 	public override bool IsBrightnessSupported => _capability.IsBrightnessSupported;
@@ -26,7 +31,8 @@ internal class DdcMonitorItem : MonitorItem
 		Rect monitorRect,
 		ConnectionType connection,
 		SafePhysicalMonitorHandle handle,
-		MonitorCapability capability) : base(
+		MonitorCapability capability,
+		string physicalDescription = null) : base(
 			deviceInstanceId: deviceInstanceId,
 			description: description,
 			displayIndex: displayIndex,
@@ -38,6 +44,109 @@ internal class DdcMonitorItem : MonitorItem
 	{
 		this._handle = handle ?? throw new ArgumentNullException(nameof(handle));
 		this._capability = capability ?? throw new ArgumentNullException(nameof(capability));
+		this._physicalDescription = physicalDescription;
+		this._idleTimer = new Timer(_ => ReleaseHandle(), null, IdleReleaseDelay, Timeout.InfiniteTimeSpan);
+	}
+
+	/// <summary>
+	/// Immediately releases the underlying Win32 physical monitor handle while keeping this item intact
+	/// so it can transparently re-acquire a fresh handle on the next brightness/contrast operation.
+	/// </summary>
+	public void ReleaseHandle()
+	{
+		lock (_handleLock)
+		{
+			if (_handle is not null)
+			{
+				_handle.Dispose();
+				_handle = null;
+			}
+			if (!_isDisposed)
+			{
+				_idleTimer.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+			}
+		}
+	}
+
+	private SafePhysicalMonitorHandle AcquireHandle()
+	{
+		var handleItem = DeviceContext.GetMonitorHandles()
+			.FirstOrDefault(x => x.DisplayIndex == DisplayIndex);
+		if (handleItem is null)
+			return null;
+
+		SafePhysicalMonitorHandle matched = null;
+		foreach (var physicalItem in MonitorConfiguration.EnumeratePhysicalMonitors(handleItem.MonitorHandle))
+		{
+			if ((matched is null) &&
+				(physicalItem.MonitorIndex == MonitorIndex) &&
+				(string.IsNullOrEmpty(_physicalDescription) ||
+				 string.Equals(physicalItem.Description, _physicalDescription, StringComparison.OrdinalIgnoreCase)))
+			{
+				matched = physicalItem.Handle;
+			}
+			else
+			{
+				physicalItem.Handle.Dispose();
+			}
+		}
+		return matched;
+	}
+
+	private static bool ShouldReacquire(AccessStatus status) =>
+		status is AccessStatus.Failed
+			or AccessStatus.HandleClosed
+			or AccessStatus.NoLongerExist
+			or AccessStatus.TransmissionFailed;
+
+	private T ExecuteWithHandle<T>(
+		Func<SafePhysicalMonitorHandle, T> operation,
+		Func<T, bool> shouldReacquire,
+		T unavailableResult)
+	{
+		lock (_handleLock)
+		{
+			if (_isDisposed)
+				return unavailableResult;
+
+			_idleTimer.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+
+			bool wasFresh = false;
+			if (_handle is null)
+			{
+				_handle = AcquireHandle();
+				wasFresh = true;
+				if (_handle is null)
+					return unavailableResult;
+			}
+
+			try
+			{
+				var result = operation(_handle);
+				if (!wasFresh && shouldReacquire(result))
+				{
+					// Cached handle may have gone stale after a display glitch; re-acquire once.
+					_handle.Dispose();
+					_handle = AcquireHandle();
+					if (_handle is not null)
+					{
+						result = operation(_handle);
+					}
+					else
+					{
+						return unavailableResult;
+					}
+				}
+				return result;
+			}
+			finally
+			{
+				if (!_isDisposed && (_handle is not null))
+				{
+					_idleTimer.Change(IdleReleaseDelay, Timeout.InfiniteTimeSpan);
+				}
+			}
+		}
 	}
 
 	private uint _minimumBrightness = 0; // Raw minimum brightness (not always 0)
@@ -45,7 +154,10 @@ internal class DdcMonitorItem : MonitorItem
 
 	public override AccessResult UpdateBrightness(int value = -1)
 	{
-		var (result, minimum, current, maximum) = MonitorConfiguration.GetBrightness(_handle, _capability.IsHighLevelBrightnessSupported);
+		var (result, minimum, current, maximum) = ExecuteWithHandle(
+			h => MonitorConfiguration.GetBrightness(h, _capability.IsHighLevelBrightnessSupported),
+			r => ShouldReacquire(r.Item1.Status),
+			(result: AccessResult.HandleClosed, minimum: 0U, current: 0U, maximum: 0U));
 
 		if ((result.Status is AccessStatus.Succeeded) && (minimum < maximum) && (minimum <= current) && (current <= maximum))
 		{
@@ -66,7 +178,10 @@ internal class DdcMonitorItem : MonitorItem
 			throw new ArgumentOutOfRangeException(nameof(brightness), brightness, "The brightness must be from 0 to 100.");
 
 		var buffer = (uint)Math.Round(brightness / 100D * (_maximumBrightness - _minimumBrightness) + _minimumBrightness, MidpointRounding.AwayFromZero);
-		var result = MonitorConfiguration.SetBrightness(_handle, buffer, _capability.IsHighLevelBrightnessSupported);
+		var result = ExecuteWithHandle(
+			h => MonitorConfiguration.SetBrightness(h, buffer, _capability.IsHighLevelBrightnessSupported),
+			r => ShouldReacquire(r.Status),
+			AccessResult.HandleClosed);
 
 		if (result.Status is AccessStatus.Succeeded)
 		{
@@ -80,7 +195,10 @@ internal class DdcMonitorItem : MonitorItem
 
 	public override AccessResult UpdateContrast()
 	{
-		var (result, minimum, current, maximum) = MonitorConfiguration.GetContrast(_handle);
+		var (result, minimum, current, maximum) = ExecuteWithHandle(
+			h => MonitorConfiguration.GetContrast(h),
+			r => ShouldReacquire(r.Item1.Status),
+			(result: AccessResult.HandleClosed, minimum: 0U, current: 0U, maximum: 0U));
 
 		if ((result.Status is AccessStatus.Succeeded) && (minimum < maximum) && (minimum <= current) && (current <= maximum))
 		{
@@ -101,7 +219,10 @@ internal class DdcMonitorItem : MonitorItem
 			throw new ArgumentOutOfRangeException(nameof(contrast), contrast, "The contrast must be from 0 to 100.");
 
 		var buffer = (uint)Math.Round(contrast / 100D * (_maximumContrast - _minimumContrast) + _minimumContrast, MidpointRounding.AwayFromZero);
-		var result = MonitorConfiguration.SetContrast(_handle, buffer);
+		var result = ExecuteWithHandle(
+			h => MonitorConfiguration.SetContrast(h, buffer),
+			r => ShouldReacquire(r.Status),
+			AccessResult.HandleClosed);
 
 		if (result.Status is AccessStatus.Succeeded)
 		{
@@ -116,7 +237,10 @@ internal class DdcMonitorItem : MonitorItem
 			|| !_capability.CapabilitiesCodes.TryGetValue(code, out var values))
 			return (AccessResult.NotSupported, null);
 
-		var (result, _, current, _) = MonitorConfiguration.GetValue(_handle, code);
+		var (result, _, current, _) = ExecuteWithHandle(
+			h => MonitorConfiguration.GetValue(h, code),
+			r => ShouldReacquire(r.Item1.Status),
+			(result: AccessResult.HandleClosed, minimum: 0U, current: 0U, maximum: 0U));
 
 		if (result.Status is AccessStatus.Succeeded)
 		{
@@ -135,7 +259,10 @@ internal class DdcMonitorItem : MonitorItem
 			|| (values?.Contains((byte)value) is false))
 			return (AccessResult.ParameterInvalid, new ValueData(default, values));
 
-		var result = MonitorConfiguration.SetValue(_handle, code, (uint)value);
+		var result = ExecuteWithHandle(
+			h => MonitorConfiguration.SetValue(h, code, (uint)value),
+			r => ShouldReacquire(r.Status),
+			AccessResult.HandleClosed);
 
 		if (result.Status is AccessStatus.Succeeded)
 		{
@@ -155,12 +282,18 @@ internal class DdcMonitorItem : MonitorItem
 
 		if (disposing)
 		{
-			// Free any other managed objects here.
-			_handle.Dispose();
+			lock (_handleLock)
+			{
+				_isDisposed = true;
+				_idleTimer.Dispose();
+				_handle?.Dispose();
+				_handle = null;
+			}
 		}
-
-		// Free any unmanaged objects here.
-		_isDisposed = true;
+		else
+		{
+			_isDisposed = true;
+		}
 
 		base.Dispose(disposing);
 	}

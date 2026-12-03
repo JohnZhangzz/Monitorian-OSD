@@ -141,6 +141,9 @@ public abstract class AppController
 
 	public virtual void End()
 	{
+		_isEnded = true;
+		CancelEmptyRecovery(resetAttempts: true);
+
 		_brightnessOsdWindow?.Close();
 		_brightnessOsdWindow = null;
 
@@ -299,24 +302,112 @@ public abstract class AppController
 		await ProceedScanAsync(e);
 	}
 
+	private static readonly int[] EmptyRecoveryIntervalsSeconds = [5, 10, 15, 30, 30];
+	private CancellationTokenSource _emptyRecoveryCts;
+	private int _emptyRecoveryAttempt = 0;
+	private volatile bool _isEnded = false;
+
+	private bool HasControllableMonitor()
+	{
+		lock (_monitorsLock)
+		{
+			return Monitors.Any(x => x.IsControllable);
+		}
+	}
+
+	private void CancelEmptyRecovery(bool resetAttempts = false)
+	{
+		var cts = Interlocked.Exchange(ref _emptyRecoveryCts, null);
+		if (cts is not null)
+		{
+			cts.Cancel();
+			cts.Dispose();
+		}
+		if (resetAttempts)
+		{
+			Interlocked.Exchange(ref _emptyRecoveryAttempt, 0);
+		}
+	}
+
+	private void ScheduleEmptyRecoveryIfNeeded()
+	{
+		if (_isEnded)
+			return;
+
+		if (HasControllableMonitor())
+		{
+			CancelEmptyRecovery(resetAttempts: true);
+			return;
+		}
+
+		if (_powerWatcher.IsDisplayOff || _sessionWatcher.IsLocked)
+		{
+			CancelEmptyRecovery(resetAttempts: false);
+			return;
+		}
+
+		int attempt = Interlocked.Increment(ref _emptyRecoveryAttempt) - 1;
+		if (attempt >= EmptyRecoveryIntervalsSeconds.Length)
+			return;
+
+		var cts = new CancellationTokenSource();
+		var previous = Interlocked.Exchange(ref _emptyRecoveryCts, cts);
+		if (previous is not null)
+		{
+			previous.Cancel();
+			previous.Dispose();
+		}
+
+		var delay = TimeSpan.FromSeconds(EmptyRecoveryIntervalsSeconds[attempt]);
+		_ = Task.Run(async () =>
+		{
+			try
+			{
+				await Task.Delay(delay, cts.Token).ConfigureAwait(false);
+				if (!cts.IsCancellationRequested && !_isEnded && !_powerWatcher.IsDisplayOff && !_sessionWatcher.IsLocked && !HasControllableMonitor())
+				{
+					await ScanAsync(TimeSpan.FromSeconds(3)).ConfigureAwait(false);
+				}
+			}
+			catch (OperationCanceledException)
+			{
+			}
+		});
+	}
+
 	protected virtual async Task ProceedScanAsync(ICountEventArgs e)
 	{
 		if (e is DisplayStateChangedCountEventArgs { Data: DisplayStates.Off }
-			or PowerModeChangedCountEventArgs { Data: Microsoft.Win32.PowerModes.Suspend })
+			or PowerModeChangedCountEventArgs { Data: Microsoft.Win32.PowerModes.Suspend }
+			or SessionSwitchCountEventArgs { Data: Microsoft.Win32.SessionSwitchReason.SessionLock })
 		{
-			ReleaseDdcHandles();
+			CancelEmptyRecovery(resetAttempts: false);
+			ReleaseDdcHandles(hideOsd: true);
 			return;
 		}
 
 		if (e is { Count: 0 })
+		{
+			// New wake / unlock event: reset empty-list recovery budget so slow DP wakes get full retries.
+			CancelEmptyRecovery(resetAttempts: true);
 			return;
+		}
+
+		if (e is (DisplayStateChangedCountEventArgs { Count: >= 3 } or SessionSwitchCountEventArgs { Count: >= 3 })
+			&& HasControllableMonitor())
+		{
+			return;
+		}
 
 		await ScanAsync(TimeSpan.FromSeconds(3));
 	}
 
-	private void ReleaseDdcHandles()
+	private void ReleaseDdcHandles(bool hideOsd)
 	{
-		_current.Dispatcher.BeginInvoke(() => _brightnessOsdWindow?.HideImmediate());
+		if (hideOsd)
+		{
+			_current.Dispatcher.BeginInvoke(() => _brightnessOsdWindow?.HideImmediate());
+		}
 
 		MonitorViewModel[] snapshot;
 		lock (_monitorsLock)
@@ -329,7 +420,10 @@ public abstract class AppController
 			m.ReleaseDdcHandle();
 		}
 
-		OperationRecorder.Record($"{nameof(ReleaseDdcHandles)} (Count: {snapshot.Length})");
+		if (hideOsd)
+		{
+			OperationRecorder.Record($"{nameof(ReleaseDdcHandles)} (Count: {snapshot.Length})");
+		}
 	}
 
 	protected internal virtual void OnMonitorAccessFailed(AccessResult result)
@@ -397,6 +491,9 @@ public abstract class AppController
 						m.IsTarget = false;
 					}
 				}
+
+				// Release any cached DDC/CI physical monitor handles before enumerating fresh handles.
+				ReleaseDdcHandles(hideOsd: false);
 
 				var sources = await MonitorManager.GetMonitorsAsync();
 
@@ -482,6 +579,8 @@ public abstract class AppController
 				ScanningChanged?.Invoke(this, false);
 
 				Interlocked.Exchange(ref _scanCount, 0);
+
+				ScheduleEmptyRecoveryIfNeeded();
 			}
 		}
 	}
@@ -497,8 +596,9 @@ public abstract class AppController
 			isEntered = (Interlocked.Increment(ref _updateCount) == 1);
 			if (isEntered)
 			{
-				if (!Monitors.Any(x => x.IsControllable))
+				if (!HasControllableMonitor())
 				{
+					CancelEmptyRecovery(resetAttempts: true);
 					await ScanAsync();
 				}
 				else if (await Task.Run(() => MonitorManager.CheckMonitorsChanged()))
@@ -557,6 +657,7 @@ public abstract class AppController
 			if (now - _lastEmptyRescanTime >= TimeSpan.FromSeconds(5))
 			{
 				_lastEmptyRescanTime = now;
+				CancelEmptyRecovery(resetAttempts: true);
 				_ = ScanAsync();
 			}
 			return;

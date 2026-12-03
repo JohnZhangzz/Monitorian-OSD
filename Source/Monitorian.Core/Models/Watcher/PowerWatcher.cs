@@ -66,7 +66,7 @@ internal class PowerWatcher : IDisposable
 		// multiple and different events are fired almost simultaneously.
 		_resumeWatcher = new PowerDataWatcher<PowerModes>(this.RaisePowerModeChanged, 5, 5, 10, 10, 30);
 		_statusWatcher = new PowerDataWatcher<PowerModes>(this.RaisePowerModeChanged, 1, 4);
-		_stateWatcher = new PowerDataWatcher<DisplayStates>(this.RaiseDisplayStateChanged, 5, 5);
+		_stateWatcher = new PowerDataWatcher<DisplayStates>(this.RaiseDisplayStateChanged, 5, 5, 10, 10, 15);
 	}
 
 	public void Subscribe(Action<ICountEventArgs> onPowerChanged, bool? isSystemStarted)

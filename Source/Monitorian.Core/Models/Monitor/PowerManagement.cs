@@ -85,6 +85,8 @@ internal class PowerManagement
 	private static readonly Guid DEVICE_POWER_POLICY_VIDEO_BRIGHTNESS = new("aded5e82-b909-4619-9949-f5d71dac0bcb");
 	private static readonly Guid DEVICE_POWER_POLICY_VIDEO_DIM_BRIGHTNESS = new("f1fbfde2-a960-4165-9f88-50667911ce96");
 	private static readonly Guid CONSOLE_DISPLAY_STATE = new("6fe69556-704a-47a0-8f24-c28d936fda47");
+	private static readonly Guid SESSION_DISPLAY_STATUS = new("2b84c20e-ad23-4ddf-93db-05ffbd7efca5");
+	private static readonly Guid SESSION_USER_PRESENCE = new("3c0f4548-c03f-4c4d-b9f2-237ede686376");
 
 	// AC/DC power source derived from winnt.h
 	private static readonly Guid ACDC_POWER_SOURCE = new("5d3e9a59-e9d5-4b00-a6bd-ff34ff516548");
@@ -127,7 +129,9 @@ internal class PowerManagement
 		var powerSettingGuids = new List<Guid>
 		{
 			ACDC_POWER_SOURCE,
-			CONSOLE_DISPLAY_STATE
+			CONSOLE_DISPLAY_STATE,
+			SESSION_DISPLAY_STATUS,
+			SESSION_USER_PRESENCE
 		};
 
 		if (CanAdaptiveBrightnessEnabled)
@@ -140,7 +144,8 @@ internal class PowerManagement
 	{
 		// Power Setting GUIDs
 		// https://learn.microsoft.com/en-us/windows/win32/power/power-setting-guids
-		if (e?.PowerSettingGuid == CONSOLE_DISPLAY_STATE)
+		if ((e?.PowerSettingGuid == CONSOLE_DISPLAY_STATE) ||
+			(e?.PowerSettingGuid == SESSION_DISPLAY_STATUS))
 		{
 			// 0: Off
 			// 1: On
@@ -150,6 +155,22 @@ internal class PowerManagement
 				0 => DisplayStates.Off,
 				1 => DisplayStates.On,
 				2 => DisplayStates.Dimmed,
+				_ => default
+			};
+
+			if ((default == state) || (DisplayState == state))
+				return default;
+
+			return DisplayState = state;
+		}
+		else if (e?.PowerSettingGuid == SESSION_USER_PRESENCE)
+		{
+			// 0: PowerUserPresent (active / display waking)
+			// 2: PowerUserInactive (idle / display off)
+			var state = e.Data switch
+			{
+				0 => DisplayStates.On,
+				2 => DisplayStates.Off,
 				_ => default
 			};
 

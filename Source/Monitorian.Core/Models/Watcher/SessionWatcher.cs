@@ -7,7 +7,7 @@ internal class SessionWatcher : TimerWatcher
 {
 	private Action<ICountEventArgs> _onSessionSwitch;
 
-	public SessionWatcher() : base(5, 5)
+	public SessionWatcher() : base(5, 5, 10, 10)
 	{ }
 
 	public void Subscribe(Action<ICountEventArgs> onSessionSwitch)

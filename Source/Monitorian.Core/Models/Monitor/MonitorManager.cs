@@ -102,6 +102,7 @@ internal class MonitorManager
 	{
 		public string DeviceInstanceId { get; }
 		private readonly string _description;
+		private readonly string _physicalDescription;
 		private readonly byte _displayIndex;
 		private readonly byte _monitorIndex;
 		private readonly Rect _monitorRect;
@@ -117,10 +118,12 @@ internal class MonitorManager
 			Rect monitorRect,
 			ConnectionType connection,
 			SafePhysicalMonitorHandle handle,
-			MonitorCapability capability)
+			MonitorCapability capability,
+			string physicalDescription = null)
 		{
 			this.DeviceInstanceId = deviceInstanceId;
 			this._description = description;
+			this._physicalDescription = physicalDescription;
 			this._displayIndex = displayIndex;
 			this._monitorIndex = monitorIndex;
 			this._monitorRect = monitorRect;
@@ -150,7 +153,8 @@ internal class MonitorManager
 						monitorRect: _monitorRect,
 						connection: _connection,
 						handle: _handle,
-						capability: _capability);
+						capability: _capability,
+						physicalDescription: _physicalDescription);
 				}
 				finally
 				{
@@ -402,7 +406,8 @@ internal class MonitorManager
 					monitorRect: handleItem.MonitorRect,
 					connection: basicItem.Connection,
 					handle: physicalItem.Handle,
-					capability: capability));
+					capability: capability,
+					physicalDescription: physicalItem.Description));
 
 				basicItems.RemoveAt(index);
 				// Continue the loop so that all physical monitor handles are disposed unless taken over.
