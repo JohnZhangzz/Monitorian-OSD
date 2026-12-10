@@ -59,6 +59,10 @@ internal sealed class BrightnessOsdWindow : Window
 	private readonly TextBlock _valueText;
 	private readonly DispatcherTimer _hideTimer;
 	private bool _isClosingFade;
+	private ColorTheme? _appliedTheme;
+	private Color? _appliedAccent;
+
+	public bool IsClosed { get; private set; }
 
 	public BrightnessOsdWindow()
 	{
@@ -174,6 +178,14 @@ internal sealed class BrightnessOsdWindow : Window
 	{
 		base.OnSourceInitialized(e);
 
+		if (PresentationSource.FromVisual(this) is HwndSource hwndSource &&
+			hwndSource.CompositionTarget is HwndTarget hwndTarget)
+		{
+			// Software rendering on this tiny layered OSD window avoids D3D9/DWM layered-surface
+			// freezes after S3 sleep resume or HDR <-> SDR mode switches on GPU drivers.
+			hwndTarget.RenderMode = RenderMode.SoftwareOnly;
+		}
+
 		var hwnd = new WindowInteropHelper(this).Handle;
 		if (hwnd != IntPtr.Zero)
 		{
@@ -182,8 +194,19 @@ internal sealed class BrightnessOsdWindow : Window
 		}
 	}
 
+	protected override void OnClosed(EventArgs e)
+	{
+		_hideTimer.Stop();
+		_isClosingFade = false;
+		IsClosed = true;
+		base.OnClosed(e);
+	}
+
 	public void ShowBrightness(string monitorName, int brightness, bool showMonitorName, Rect iconRect, ColorTheme theme)
 	{
+		if (IsClosed)
+			return;
+
 		int clamped = Math.Max(0, Math.Min(100, brightness));
 
 		ApplyTheme(theme);
@@ -214,6 +237,7 @@ internal sealed class BrightnessOsdWindow : Window
 
 		UpdateLayout();
 		PositionAboveIcon(iconRect);
+		InvalidateVisual();
 
 		_hideTimer.Stop();
 		_hideTimer.Start();
@@ -223,16 +247,18 @@ internal sealed class BrightnessOsdWindow : Window
 	{
 		_hideTimer.Stop();
 		_isClosingFade = false;
-		BeginAnimation(OpacityProperty, null);
-		if (IsVisible)
+		if (!IsClosed)
 		{
-			Visibility = Visibility.Collapsed;
+			BeginAnimation(OpacityProperty, null);
+			Close();
 		}
 	}
 
 	private void OnHideTimerTick(object sender, EventArgs e)
 	{
 		_hideTimer.Stop();
+		if (IsClosed)
+			return;
 
 		_isClosingFade = true;
 		var anim = new DoubleAnimation(Opacity, 0.0, new Duration(TimeSpan.FromMilliseconds(180)))
@@ -241,11 +267,10 @@ internal sealed class BrightnessOsdWindow : Window
 		};
 		anim.Completed += (_, _) =>
 		{
-			if (_isClosingFade)
+			if (_isClosingFade && !IsClosed)
 			{
 				_isClosingFade = false;
-				Visibility = Visibility.Collapsed;
-				Opacity = 1.0;
+				Close();
 			}
 		};
 		BeginAnimation(OpacityProperty, anim);
@@ -254,8 +279,13 @@ internal sealed class BrightnessOsdWindow : Window
 	private void ApplyTheme(ColorTheme theme)
 	{
 		bool isLight = (theme == ColorTheme.Light);
-
 		Color accentColor = ResolveAccentColor(isLight);
+
+		if (_appliedTheme == theme && _appliedAccent == accentColor)
+			return;
+
+		_appliedTheme = theme;
+		_appliedAccent = accentColor;
 
 		if (isLight)
 		{

@@ -195,47 +195,81 @@ internal static class DisplayInformationProvider
 	public static event EventHandler<(string deviceInstanceId, float sdrWhiteLevel)> AdvancedColorInfoChanged;
 
 	private static readonly Dictionary<string, Holder> _holders = [];
+	private static readonly Dictionary<string, int> _desiredCounts = [];
 	private static readonly object _registerLock = new();
 
 	public static void RegisterMonitor(string deviceInstanceId, IntPtr monitorHandle)
 	{
+		if ((_dispatcherQueueController is null) || string.IsNullOrEmpty(deviceInstanceId) || (monitorHandle == IntPtr.Zero))
+			return;
+
 		lock (_registerLock)
 		{
+			_desiredCounts.TryGetValue(deviceInstanceId, out int count);
+			_desiredCounts[deviceInstanceId] = count + 1;
+
 			_holders.TryGetValue(deviceInstanceId, out Holder holder);
 			if (holder is not { IsActive: true })
 			{
 				_dispatcherQueueController.DispatcherQueue.TryEnqueue(() =>
 				{
 					var displayInfo = GetForMonitor(monitorHandle);
-					if (displayInfo is not null)
+					if (displayInfo is null)
+						return;
+
+					Holder holderToReplace = null;
+					lock (_registerLock)
 					{
-						if (holder is null)
+						if (!_desiredCounts.TryGetValue(deviceInstanceId, out int currentDesired) || (currentDesired <= 0))
+							return;
+
+						if (!_holders.TryGetValue(deviceInstanceId, out Holder currentHolder))
 						{
-							_holders[deviceInstanceId] = new Holder(deviceInstanceId, displayInfo);
+							var created = new Holder(deviceInstanceId, displayInfo) { Count = currentDesired };
+							_holders[deviceInstanceId] = created;
+						}
+						else if (!currentHolder.IsActive)
+						{
+							currentHolder.Count = currentDesired;
+							holderToReplace = currentHolder;
 						}
 						else
 						{
-							holder.Replace(displayInfo);
-							holder.Count++;
+							currentHolder.Count = currentDesired;
 						}
 					}
+
+					// Replace outside _registerLock because Replace raises AdvancedColorInfoChanged.
+					holderToReplace?.Replace(displayInfo);
 				});
 			}
 			else
 			{
-				holder.Count++;
+				holder.Count = count + 1;
 			}
 		}
 	}
 
 	public static void UnregisterMonitor(string deviceInstanceId)
 	{
+		if (string.IsNullOrEmpty(deviceInstanceId))
+			return;
+
 		lock (_registerLock)
 		{
-			if (!_holders.TryGetValue(deviceInstanceId, out Holder holder))
-				return;
+			if (_desiredCounts.TryGetValue(deviceInstanceId, out int count))
+			{
+				if (count > 1)
+				{
+					_desiredCounts[deviceInstanceId] = count - 1;
+					if (_holders.TryGetValue(deviceInstanceId, out Holder h))
+						h.Count = count - 1;
+					return;
+				}
+				_desiredCounts.Remove(deviceInstanceId);
+			}
 
-			if (--holder.Count > 0)
+			if (!_holders.TryGetValue(deviceInstanceId, out Holder holder))
 				return;
 
 			holder.Close();
@@ -245,18 +279,28 @@ internal static class DisplayInformationProvider
 
 	public static void ClearMonitors()
 	{
-		foreach (var h in _holders.Values)
-			h.Close();
+		lock (_registerLock)
+		{
+			foreach (var h in _holders.Values)
+				h.Close();
 
-		_holders.Clear();
+			_holders.Clear();
+			_desiredCounts.Clear();
+		}
 	}
 
 	public static (AccessResult result, float sdrWhiteLevel) GetSdrWhiteLevel(string deviceInstanceId)
 	{
-		if (!_holders.TryGetValue(deviceInstanceId, out Holder holder))
-			return (new AccessResult(AccessStatus.Failed, "The monitor has not been registered yet."), -1);
+		Windows.Graphics.Display.DisplayInformation displayInfo;
+		lock (_registerLock)
+		{
+			if (!_holders.TryGetValue(deviceInstanceId, out Holder holder) || (holder.DisplayInfo is null))
+				return (new AccessResult(AccessStatus.Failed, "The monitor has not been registered yet."), -1);
 
-		var aci = holder.DisplayInfo.GetAdvancedColorInfo();
+			displayInfo = holder.DisplayInfo;
+		}
+
+		var aci = displayInfo.GetAdvancedColorInfo();
 		if (aci.CurrentAdvancedColorKind is not Windows.Graphics.Display.AdvancedColorKind.HighDynamicRange)
 			return (AccessResult.NotSupported, -1);
 

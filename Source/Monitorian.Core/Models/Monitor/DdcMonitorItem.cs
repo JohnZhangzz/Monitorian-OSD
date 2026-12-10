@@ -16,6 +16,7 @@ internal class DdcMonitorItem : MonitorItem
 	private readonly object _handleLock = new();
 	private readonly Timer _idleTimer;
 	private readonly string _physicalDescription;
+	private readonly bool _isDisplayInfoRegistered;
 	private SafePhysicalMonitorHandle _handle;
 	private readonly MonitorCapability _capability;
 
@@ -32,7 +33,8 @@ internal class DdcMonitorItem : MonitorItem
 		ConnectionType connection,
 		SafePhysicalMonitorHandle handle,
 		MonitorCapability capability,
-		string physicalDescription = null) : base(
+		string physicalDescription = null,
+		IntPtr monitorHandle = default) : base(
 			deviceInstanceId: deviceInstanceId,
 			description: description,
 			displayIndex: displayIndex,
@@ -46,6 +48,12 @@ internal class DdcMonitorItem : MonitorItem
 		this._capability = capability ?? throw new ArgumentNullException(nameof(capability));
 		this._physicalDescription = physicalDescription;
 		this._idleTimer = new Timer(_ => ReleaseHandle(), null, IdleReleaseDelay, Timeout.InfiniteTimeSpan);
+
+		if (Watcher.DisplayInformationWatcher.IsEnabled && (monitorHandle != IntPtr.Zero))
+		{
+			DisplayInformationProvider.RegisterMonitor(DeviceInstanceId, monitorHandle);
+			this._isDisplayInfoRegistered = true;
+		}
 	}
 
 	/// <summary>
@@ -282,6 +290,11 @@ internal class DdcMonitorItem : MonitorItem
 
 		if (disposing)
 		{
+			if (_isDisplayInfoRegistered)
+			{
+				DisplayInformationProvider.UnregisterMonitor(DeviceInstanceId);
+			}
+
 			lock (_handleLock)
 			{
 				_isDisposed = true;

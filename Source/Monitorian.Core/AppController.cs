@@ -144,8 +144,7 @@ public abstract class AppController
 		_isEnded = true;
 		CancelEmptyRecovery(resetAttempts: true);
 
-		_brightnessOsdWindow?.Close();
-		_brightnessOsdWindow = null;
+		CloseBrightnessOsd();
 
 		MonitorsDispose();
 
@@ -191,7 +190,7 @@ public abstract class AppController
 
 	protected virtual void ShowMainWindow(bool useCursorLocation = false)
 	{
-		_brightnessOsdWindow?.HideImmediate();
+		CloseBrightnessOsd();
 
 		var window = (MainWindow)_current.MainWindow;
 		if (window is { CanBeShown: false } or { Visibility: Visibility.Visible, IsForeground: true })
@@ -406,7 +405,7 @@ public abstract class AppController
 	{
 		if (hideOsd)
 		{
-			_current.Dispatcher.BeginInvoke(() => _brightnessOsdWindow?.HideImmediate());
+			CloseBrightnessOsd();
 		}
 
 		MonitorViewModel[] snapshot;
@@ -435,11 +434,15 @@ public abstract class AppController
 
 	protected internal virtual void OnMonitorsChangeFound()
 	{
-		if (Monitors.Any())
-		{
-			OperationRecorder.Record($"{nameof(OnMonitorsChangeFound)}");
+		OperationRecorder.Record($"{nameof(OnMonitorsChangeFound)}");
 
+		if (_current.Dispatcher.CheckAccess())
+		{
 			_displaySettingsWatcher.RaiseDisplaySettingsChanged();
+		}
+		else
+		{
+			_current.Dispatcher.BeginInvoke(() => _displaySettingsWatcher.RaiseDisplaySettingsChanged());
 		}
 	}
 
@@ -638,10 +641,27 @@ public abstract class AppController
 
 	protected virtual void Update(string deviceInstanceId, float sdrWhiteLevel)
 	{
-		var monitor = Monitors.FirstOrDefault(x => deviceInstanceId == x.DeviceInstanceId);
+		MonitorViewModel monitor;
+		lock (_monitorsLock)
+		{
+			monitor = Monitors.FirstOrDefault(x => deviceInstanceId == x.DeviceInstanceId);
+		}
+		if (monitor is null)
+			return;
+
+		bool isNowHdr = (sdrWhiteLevel >= 0);
+		if (isNowHdr != monitor.IsHdr)
+		{
+			CancelEmptyRecovery(resetAttempts: true);
+			OnMonitorsChangeFound();
+			return;
+		}
+
+		if (!isNowHdr)
+			return;
 
 		EnsureUnisonWorkable(monitor);
-		monitor?.UpdateBrightness((int)sdrWhiteLevel);
+		monitor.UpdateBrightness((int)sdrWhiteLevel);
 	}
 
 	private DateTimeOffset _lastEmptyRescanTime = DateTimeOffset.MinValue;
@@ -678,12 +698,41 @@ public abstract class AppController
 		ShowBrightnessOsd(monitor, monitors.Length > 1);
 	}
 
+	private void CloseBrightnessOsd()
+	{
+		void CloseCore()
+		{
+			var osd = _brightnessOsdWindow;
+			_brightnessOsdWindow = null;
+			osd?.HideImmediate();
+		}
+
+		if (_current?.Dispatcher is null || _current.Dispatcher.CheckAccess())
+		{
+			CloseCore();
+		}
+		else
+		{
+			_current.Dispatcher.BeginInvoke(CloseCore);
+		}
+	}
+
 	private void ShowBrightnessOsd(MonitorViewModel monitor, bool showMonitorName)
 	{
 		if (_current.MainWindow is { Visibility: Visibility.Visible })
 			return;
 
-		_brightnessOsdWindow ??= new BrightnessOsdWindow();
+		if (_brightnessOsdWindow is null || _brightnessOsdWindow.IsClosed)
+		{
+			var osd = new BrightnessOsdWindow();
+			osd.Closed += (_, _) =>
+			{
+				if (ReferenceEquals(_brightnessOsdWindow, osd))
+					_brightnessOsdWindow = null;
+			};
+			_brightnessOsdWindow = osd;
+		}
+
 		_brightnessOsdWindow.ShowBrightness(
 			monitor.Name,
 			monitor.Brightness,

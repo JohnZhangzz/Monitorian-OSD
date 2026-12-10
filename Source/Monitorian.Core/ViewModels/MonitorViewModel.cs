@@ -33,15 +33,24 @@ public class MonitorViewModel : ViewModelBase
 		}
 	}
 
+	internal bool IsHdr => _monitor is HdrMonitorItem;
+
 	internal void Replace(IMonitor monitor)
 	{
-		if (monitor is { IsReachable: true })
+		bool evictStaleHdr = (monitor is not null) && (_monitor is HdrMonitorItem) && (monitor is not HdrMonitorItem);
+		if ((monitor is { IsReachable: true }) || evictStaleHdr)
 		{
 			AccessMonitor(_ =>
 			{
 				this._monitor.Dispose();
 				this._monitor = monitor;
 			});
+
+			if (monitor.IsReachable && (_controllableCount <= 0))
+			{
+				_controllableCount = InitialCount;
+				WarningMessage = CreateWarningMessage();
+			}
 
 			OnPropertyChanged(nameof(DisplayIndex));
 			OnPropertyChanged(nameof(MonitorIndex));
@@ -213,6 +222,8 @@ public class MonitorViewModel : ViewModelBase
 				{
 					case AccessStatus.NoLongerExist:
 					case AccessStatus.HandleClosed:
+					case AccessStatus.NotSupported when IsHdr:
+					case AccessStatus.Failed when IsHdr:
 						_controller.OnMonitorsChangeFound();
 						break;
 				}
@@ -294,6 +305,8 @@ public class MonitorViewModel : ViewModelBase
 					case AccessStatus.TransmissionFailed:
 					case AccessStatus.NoLongerExist:
 					case AccessStatus.HandleClosed:
+					case AccessStatus.NotSupported when IsHdr:
+					case AccessStatus.Failed when IsHdr:
 						_controller.OnMonitorsChangeFound();
 						break;
 				}
@@ -380,6 +393,8 @@ public class MonitorViewModel : ViewModelBase
 				{
 					case AccessStatus.NoLongerExist:
 					case AccessStatus.HandleClosed:
+					case AccessStatus.NotSupported when IsHdr:
+					case AccessStatus.Failed when IsHdr:
 						_controller.OnMonitorsChangeFound();
 						break;
 				}
@@ -446,6 +461,8 @@ public class MonitorViewModel : ViewModelBase
 					case AccessStatus.TransmissionFailed:
 					case AccessStatus.NoLongerExist:
 					case AccessStatus.HandleClosed:
+					case AccessStatus.NotSupported when IsHdr:
+					case AccessStatus.Failed when IsHdr:
 						_controller.OnMonitorsChangeFound();
 						break;
 				}

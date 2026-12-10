@@ -103,6 +103,7 @@ internal class MonitorManager
 		public string DeviceInstanceId { get; }
 		private readonly string _description;
 		private readonly string _physicalDescription;
+		private readonly IntPtr _monitorHandle;
 		private readonly byte _displayIndex;
 		private readonly byte _monitorIndex;
 		private readonly Rect _monitorRect;
@@ -119,11 +120,13 @@ internal class MonitorManager
 			ConnectionType connection,
 			SafePhysicalMonitorHandle handle,
 			MonitorCapability capability,
-			string physicalDescription = null)
+			string physicalDescription = null,
+			IntPtr monitorHandle = default)
 		{
 			this.DeviceInstanceId = deviceInstanceId;
 			this._description = description;
 			this._physicalDescription = physicalDescription;
+			this._monitorHandle = monitorHandle;
 			this._displayIndex = displayIndex;
 			this._monitorIndex = monitorIndex;
 			this._monitorRect = monitorRect;
@@ -154,7 +157,8 @@ internal class MonitorManager
 						connection: _connection,
 						handle: _handle,
 						capability: _capability,
-						physicalDescription: _physicalDescription);
+						physicalDescription: _physicalDescription,
+						monitorHandle: _monitorHandle);
 				}
 				finally
 				{
@@ -265,6 +269,7 @@ internal class MonitorManager
 	#endregion
 
 	private static HashSet<string> _foundIds;
+	private static HashSet<int> _foundHdrDisplayIndices;
 	private static bool _isDisplayMonitorAvailable = true; // Default
 
 	private static async Task<DisplayItem[]> GetDisplayItemsAsync()
@@ -329,11 +334,15 @@ internal class MonitorManager
 
 		var basicItems = EnumerateBasicItems(deviceItems, displayItems).ToList();
 		if (basicItems.Count == 0)
+		{
+			_foundHdrDisplayIndices = new HashSet<int>();
 			return Array.Empty<IMonitorSource>();
+		}
 
 		var handleItems = DeviceContext.GetMonitorHandles();
 
 		var sources = new List<IMonitorSource>(basicItems.Count);
+		var hdrDisplayIndices = new HashSet<int>();
 
 		// Controlled under HDR
 		if (DisplayInformationWatcher.IsEnabled)
@@ -343,6 +352,8 @@ internal class MonitorManager
 				var (isHdr, sdrWhiteLevel) = DisplayInformationProvider.IsHdrAndGetSdrWhiteLevel(handleItem.MonitorHandle);
 				if (!isHdr)
 					continue;
+
+				hdrDisplayIndices.Add(handleItem.DisplayIndex);
 
 				int index = basicItems.FindIndex(x =>
 					(x.DisplayIndex == handleItem.DisplayIndex));
@@ -364,9 +375,13 @@ internal class MonitorManager
 
 				basicItems.RemoveAt(index);
 				if (basicItems.Count == 0)
+				{
+					_foundHdrDisplayIndices = hdrDisplayIndices;
 					return sources.ToArray();
+				}
 			}
 		}
+		_foundHdrDisplayIndices = hdrDisplayIndices;
 
 		// Obtained by DDC/CI
 		var physicalItemsTasks = handleItems
@@ -407,7 +422,8 @@ internal class MonitorManager
 					connection: basicItem.Connection,
 					handle: physicalItem.Handle,
 					capability: capability,
-					physicalDescription: physicalItem.Description));
+					physicalDescription: physicalItem.Description,
+					monitorHandle: handleItem.MonitorHandle));
 
 				basicItems.RemoveAt(index);
 				// Continue the loop so that all physical monitor handles are disposed unless taken over.
@@ -473,7 +489,26 @@ internal class MonitorManager
 
 		var oldIds = _foundIds;
 		_foundIds = new HashSet<string>(DeviceContext.EnumerateMonitorDevices().Select(x => x.DeviceInstanceId));
-		return (oldIds?.SetEquals(_foundIds) is false);
+		if (oldIds?.SetEquals(_foundIds) is false)
+			return true;
+
+		if (DisplayInformationWatcher.IsEnabled)
+		{
+			var currentHdrIndices = new HashSet<int>();
+			foreach (var handleItem in DeviceContext.GetMonitorHandles())
+			{
+				var (isHdr, _) = DisplayInformationProvider.IsHdrAndGetSdrWhiteLevel(handleItem.MonitorHandle);
+				if (isHdr)
+					currentHdrIndices.Add(handleItem.DisplayIndex);
+			}
+
+			var oldHdrIndices = _foundHdrDisplayIndices;
+			_foundHdrDisplayIndices = currentHdrIndices;
+			if (oldHdrIndices?.SetEquals(currentHdrIndices) is false)
+				return true;
+		}
+
+		return false;
 	}
 
 	#region Probe
