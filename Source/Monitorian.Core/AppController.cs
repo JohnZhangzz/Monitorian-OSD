@@ -314,6 +314,14 @@ public abstract class AppController
 		}
 	}
 
+	private bool HasUnresponsiveHdrMonitor()
+	{
+		lock (_monitorsLock)
+		{
+			return Monitors.Any(x => x.IsHdr && !x.IsResponding);
+		}
+	}
+
 	private void CancelEmptyRecovery(bool resetAttempts = false)
 	{
 		var cts = Interlocked.Exchange(ref _emptyRecoveryCts, null);
@@ -599,14 +607,16 @@ public abstract class AppController
 			isEntered = (Interlocked.Increment(ref _updateCount) == 1);
 			if (isEntered)
 			{
-				if (!HasControllableMonitor())
+				if (!HasControllableMonitor()
+					|| HasUnresponsiveHdrMonitor()
+					|| await Task.Run(() => MonitorManager.CheckMonitorsChanged()))
 				{
 					CancelEmptyRecovery(resetAttempts: true);
 					await ScanAsync();
-				}
-				else if (await Task.Run(() => MonitorManager.CheckMonitorsChanged()))
-				{
-					OnMonitorsChangeFound();
+					if (!HasControllableMonitor() || HasUnresponsiveHdrMonitor())
+					{
+						OnMonitorsChangeFound();
+					}
 				}
 				else
 				{
@@ -671,7 +681,7 @@ public abstract class AppController
 		var monitors = Monitors.Where(x => x.IsTarget && x.IsControllable).ToArray();
 		var monitor = monitors.FirstOrDefault(x => ReferenceEquals(x, SelectedMonitor))
 			?? monitors.FirstOrDefault(); // Fallback
-		if (monitor is null)
+		if (monitor is null || !monitor.IsResponding)
 		{
 			var now = DateTimeOffset.UtcNow;
 			if (now - _lastEmptyRescanTime >= TimeSpan.FromSeconds(5))
@@ -680,7 +690,8 @@ public abstract class AppController
 				CancelEmptyRecovery(resetAttempts: true);
 				_ = ScanAsync();
 			}
-			return;
+			if (monitor is null)
+				return;
 		}
 
 		EnsureUnisonWorkable(monitor);

@@ -34,9 +34,11 @@ public class MonitorViewModel : ViewModelBase
 	}
 
 	internal bool IsHdr => _monitor is HdrMonitorItem;
+	internal bool IsResponding => IsReachable && (0 < _controllableCount);
 
 	internal void Replace(IMonitor monitor)
 	{
+		bool typeChanged = (monitor is not null) && (monitor.GetType() != _monitor.GetType());
 		bool evictStaleHdr = (monitor is not null) && (_monitor is HdrMonitorItem) && (monitor is not HdrMonitorItem);
 		if ((monitor is { IsReachable: true }) || evictStaleHdr)
 		{
@@ -46,16 +48,17 @@ public class MonitorViewModel : ViewModelBase
 				this._monitor = monitor;
 			});
 
-			if (monitor.IsReachable && (_controllableCount <= 0))
+			if (monitor.IsReachable && ((_controllableCount <= 0) || typeChanged))
 			{
 				_controllableCount = InitialCount;
-				WarningMessage = CreateWarningMessage();
 			}
+			WarningMessage = CreateWarningMessage();
 
 			OnPropertyChanged(nameof(DisplayIndex));
 			OnPropertyChanged(nameof(MonitorIndex));
 			OnPropertyChanged(nameof(Connection));
 			OnPropertyChanged(nameof(Name));
+			OnPropertyChanged(nameof(Brightness));
 			OnPropertyChanged(nameof(IsContrastSupported));
 			OnPropertyChanged(nameof(IsContrastChanging));
 			OnPropertyChanged(nameof(IsReachable));
@@ -534,6 +537,10 @@ public class MonitorViewModel : ViewModelBase
 	{
 		if (--_controllableCount == 0)
 		{
+			if (_monitor is DdcMonitorItem)
+			{
+				MonitorManager.InvalidateCachedCapability(DeviceInstanceId);
+			}
 			OnPropertyChanged(nameof(IsControllable));
 			WarningMessage = CreateWarningMessage();
 		}

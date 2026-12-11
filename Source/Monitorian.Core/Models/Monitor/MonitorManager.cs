@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -145,6 +146,10 @@ internal class MonitorManager
 			_capability ??= await WaitAndGetMonitorCapabilityAsync(_handle, timeout);
 			if (_capability is { IsBrightnessSupported: true })
 			{
+				if (!_capability.IsPrecleared)
+				{
+					_cachedCapabilities[DeviceInstanceId] = _capability;
+				}
 				try
 				{
 					_success = true;
@@ -269,8 +274,17 @@ internal class MonitorManager
 	#endregion
 
 	private static HashSet<string> _foundIds;
-	private static HashSet<int> _foundHdrDisplayIndices;
+	private static HashSet<string> _foundHdrDeviceIds;
+	private static readonly ConcurrentDictionary<string, MonitorCapability> _cachedCapabilities = new(StringComparer.OrdinalIgnoreCase);
 	private static bool _isDisplayMonitorAvailable = true; // Default
+
+	public static void InvalidateCachedCapability(string deviceInstanceId)
+	{
+		if (!string.IsNullOrEmpty(deviceInstanceId))
+		{
+			_cachedCapabilities.TryRemove(deviceInstanceId, out _);
+		}
+	}
 
 	private static async Task<DisplayItem[]> GetDisplayItemsAsync()
 	{
@@ -335,32 +349,34 @@ internal class MonitorManager
 		var basicItems = EnumerateBasicItems(deviceItems, displayItems).ToList();
 		if (basicItems.Count == 0)
 		{
-			_foundHdrDisplayIndices = new HashSet<int>();
+			_foundHdrDeviceIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 			return Array.Empty<IMonitorSource>();
 		}
 
 		var handleItems = DeviceContext.GetMonitorHandles();
 
 		var sources = new List<IMonitorSource>(basicItems.Count);
-		var hdrDisplayIndices = new HashSet<int>();
+		var hdrDeviceIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-		// Controlled under HDR
+		// Controlled under HDR (authoritative Win32 CCD kernel state avoids stale WinRT DisplayInformation cache)
 		if (DisplayInformationWatcher.IsEnabled)
 		{
 			foreach (var handleItem in handleItems)
 			{
-				var (isHdr, sdrWhiteLevel) = DisplayInformationProvider.IsHdrAndGetSdrWhiteLevel(handleItem.MonitorHandle);
-				if (!isHdr)
-					continue;
-
-				hdrDisplayIndices.Add(handleItem.DisplayIndex);
-
 				int index = basicItems.FindIndex(x =>
 					(x.DisplayIndex == handleItem.DisplayIndex));
 				if (index < 0)
 					continue;
 
 				var basicItem = basicItems[index];
+				if (!DisplayConfig.IsHdr(basicItem.DisplayIdSet))
+					continue;
+
+				hdrDeviceIds.Add(basicItem.DeviceInstanceId);
+
+				var (sdrResult, sdrWhiteLevel) = DisplayConfig.GetSdrWhiteLevel(basicItem.DisplayIdSet);
+				int initialSdrWhiteLevel = (sdrResult.Status is AccessStatus.Succeeded) ? (int)sdrWhiteLevel : -1;
+
 				sources.Add(new MonitorItemSource(new HdrMonitorItem(
 					deviceInstanceId: basicItem.DeviceInstanceId,
 					description: basicItem.AlternativeDescription,
@@ -371,17 +387,17 @@ internal class MonitorManager
 					isInternal: basicItem.IsInternal,
 					monitorHandle: handleItem.MonitorHandle,
 					displayIdSet: basicItem.DisplayIdSet,
-					sdrWhiteLevel: (int)sdrWhiteLevel)));
+					sdrWhiteLevel: initialSdrWhiteLevel)));
 
 				basicItems.RemoveAt(index);
 				if (basicItems.Count == 0)
 				{
-					_foundHdrDisplayIndices = hdrDisplayIndices;
+					_foundHdrDeviceIds = hdrDeviceIds;
 					return sources.ToArray();
 				}
 			}
 		}
-		_foundHdrDisplayIndices = hdrDisplayIndices;
+		_foundHdrDeviceIds = hdrDeviceIds;
 
 		// Obtained by DDC/CI
 		var physicalItemsTasks = handleItems
@@ -412,6 +428,8 @@ internal class MonitorManager
 				MonitorCapability capability = null;
 				if (_preclearedIds.Value.Contains(basicItem.DeviceInstanceId))
 					capability = MonitorCapability.PreclearedCapability;
+				else if (_cachedCapabilities.TryGetValue(basicItem.DeviceInstanceId, out MonitorCapability cached))
+					capability = cached;
 
 				sources.Add(new DdcMonitorItemSource(
 					deviceInstanceId: basicItem.DeviceInstanceId,
@@ -494,17 +512,15 @@ internal class MonitorManager
 
 		if (DisplayInformationWatcher.IsEnabled)
 		{
-			var currentHdrIndices = new HashSet<int>();
-			foreach (var handleItem in DeviceContext.GetMonitorHandles())
+			var currentHdrDeviceIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+			foreach (var cfg in DisplayConfig.EnumerateDisplayConfigs())
 			{
-				var (isHdr, _) = DisplayInformationProvider.IsHdrAndGetSdrWhiteLevel(handleItem.MonitorHandle);
-				if (isHdr)
-					currentHdrIndices.Add(handleItem.DisplayIndex);
+				if (!string.IsNullOrEmpty(cfg.DeviceInstanceId) && DisplayConfig.IsHdr(cfg.DisplayIdSet))
+					currentHdrDeviceIds.Add(cfg.DeviceInstanceId);
 			}
 
-			var oldHdrIndices = _foundHdrDisplayIndices;
-			_foundHdrDisplayIndices = currentHdrIndices;
-			if (oldHdrIndices?.SetEquals(currentHdrIndices) is false)
+			// Do not mutate _foundHdrDeviceIds here; let GetMonitorsAsync update it once a full rescan runs.
+			if ((_foundHdrDeviceIds is not null) && !_foundHdrDeviceIds.SetEquals(currentHdrDeviceIds))
 				return true;
 		}
 

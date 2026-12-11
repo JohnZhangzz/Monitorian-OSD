@@ -44,6 +44,10 @@ internal class DisplayConfig
 
 	[DllImport("User32.dll")]
 	private static extern int DisplayConfigGetDeviceInfo(
+		ref DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO requestPacket);
+
+	[DllImport("User32.dll")]
+	private static extern int DisplayConfigGetDeviceInfo(
 		ref DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO_2 requestPacket);
 
 	[DllImport("User32.dll")]
@@ -237,6 +241,22 @@ internal class DisplayConfig
 		/// a value of 2000 would indicate an SDR white level of 160 nits.
 		/// </summary>
 		public uint SDRWhiteLevel;
+	}
+
+	[StructLayout(LayoutKind.Sequential)]
+	private struct DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO
+	{
+		public DISPLAYCONFIG_DEVICE_INFO_HEADER header;
+
+		private uint value; // union bit fields
+
+		public readonly bool advancedColorSupported => (value & 1) == 1;
+		public readonly bool advancedColorEnabled => (value & 2) == 2;
+		public readonly bool wideColorEnforced => (value & 4) == 4;
+		public readonly bool advancedColorForceDisabled => (value & 8) == 8;
+
+		public DISPLAYCONFIG_COLOR_ENCODING colorEncoding;
+		public uint bitsPerColorChannel;
 	}
 
 	// Derived from wingdi.h of Windows SDK (10.0.26100.0)
@@ -526,36 +546,48 @@ internal class DisplayConfig
 	}
 
 	/// <summary>
-	/// Determines if HDR is set for a specified monitor (10.0.26100.0 or greater only).
+	/// Determines if HDR is currently active for a specified monitor by querying Win32 CCD kernel state directly
+	/// (avoiding stale WinRT DisplayInformation COM caching across HDR &lt;-&gt; SDR transitions).
 	/// </summary>
 	/// <param name="displayIdSet">Set of identifiers</param>
-	/// <returns>True if successfully determines that HDR is set</returns>
+	/// <returns>True if HDR is currently active</returns>
 	public static bool IsHdr(DisplayIdSet displayIdSet)
 	{
-		if (!OsVersion.Is11Build26100OrGreater)
+		if (displayIdSet is null)
 			return false;
 
-		var aci = new DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO_2
+		if (OsVersion.Is11Build26100OrGreater)
+		{
+			var aci2 = new DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO_2
+			{
+				header = new DISPLAYCONFIG_DEVICE_INFO_HEADER
+				{
+					type = DISPLAYCONFIG_DEVICE_INFO_TYPE.DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO_2,
+					size = (uint)Marshal.SizeOf<DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO_2>(),
+					adapterId = displayIdSet.AdapterId,
+					id = displayIdSet.Id
+				}
+			};
+
+			if (DisplayConfigGetDeviceInfo(ref aci2) is ERROR_SUCCESS)
+				return (aci2.activeColorMode is DISPLAYCONFIG_ADVANCED_COLOR_MODE.DISPLAYCONFIG_ADVANCED_COLOR_MODE_HDR);
+		}
+
+		var aci = new DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO
 		{
 			header = new DISPLAYCONFIG_DEVICE_INFO_HEADER
 			{
-				type = DISPLAYCONFIG_DEVICE_INFO_TYPE.DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO_2,
-				size = (uint)Marshal.SizeOf<DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO_2>(),
+				type = DISPLAYCONFIG_DEVICE_INFO_TYPE.DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO,
+				size = (uint)Marshal.SizeOf<DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO>(),
 				adapterId = displayIdSet.AdapterId,
 				id = displayIdSet.Id
 			}
 		};
 
-		int error = DisplayConfigGetDeviceInfo(ref aci);
-		if (error is not ERROR_SUCCESS)
+		if (DisplayConfigGetDeviceInfo(ref aci) is not ERROR_SUCCESS)
 			return false;
 
-		//Debug.WriteLine($"advancedColorSupported: {aci.advancedColorSupported}");
-		//Debug.WriteLine($"highDynamicRangeSupported: {aci.highDynamicRangeSupported}");
-		//Debug.WriteLine($"highDynamicRangeUserEnabled: {aci.highDynamicRangeUserEnabled}");
-		//Debug.WriteLine($"activeColorMode: {aci.activeColorMode}");
-
-		return (aci.activeColorMode is DISPLAYCONFIG_ADVANCED_COLOR_MODE.DISPLAYCONFIG_ADVANCED_COLOR_MODE_HDR);
+		return aci.advancedColorEnabled && !aci.wideColorEnforced && !aci.advancedColorForceDisabled;
 	}
 
 	public static (AccessResult result, float sdrWhiteLevel) GetSdrWhiteLevel(DisplayIdSet displayIdSet)

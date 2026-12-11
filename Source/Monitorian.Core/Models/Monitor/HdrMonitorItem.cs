@@ -43,10 +43,13 @@ internal class HdrMonitorItem : MonitorItem
 
 	public override AccessResult UpdateBrightness(int sdrWhiteLevel = -1)
 	{
+		if (!DisplayConfig.IsHdr(_displayIdSet))
+			return AccessResult.NotSupported;
+
 		float buffer = sdrWhiteLevel;
 		if (buffer < 0)
 		{
-			(var result, buffer) = DisplayInformationProvider.GetSdrWhiteLevel(DeviceInstanceId);
+			(var result, buffer) = DisplayConfig.GetSdrWhiteLevel(_displayIdSet);
 			if (result.Status is not AccessStatus.Succeeded)
 				return result;
 		}
@@ -64,6 +67,9 @@ internal class HdrMonitorItem : MonitorItem
 	{
 		if (brightness is < 0 or > 100)
 			throw new ArgumentOutOfRangeException(nameof(brightness), brightness, "The brightness must be from 0 to 100.");
+
+		if (!DisplayConfig.IsHdr(_displayIdSet))
+			return AccessResult.NotSupported;
 
 		float sdrWhiteLevel = (brightness / 100F * (MaximumWhiteLevel - MinimumWhiteLevel) + MinimumWhiteLevel);
 		var result = DisplayConfig.SetSdrWhiteLevel(_displayIdSet, sdrWhiteLevel);
